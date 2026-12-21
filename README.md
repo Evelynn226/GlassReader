@@ -4,8 +4,10 @@
 </h1>
 
 <p align="center">
-  Windows 上的本地阅读器，用 Rust 和 rf-glass 打造。<br>
-  在同一个书架里读 PDF、翻 EPUB、写 Markdown。
+  一款基于 Rust 打造的 Windows 轻量级三合一阅读器，将 PDF 阅读、EPUB 电子书阅读与 Markdown 编辑整合于一体。采用现代化 UI 设计，拥有流畅细腻的动画与精致的视觉效果 ，安装包仅约 9 MB，小巧轻盈，却不妥协于体验。
+</p>
+<p align="center">
+  一个软件，三种体验。简洁、高效、轻盈
 </p>
 
 <p align="center">
@@ -69,6 +71,23 @@
 - **默认应用**　点击「设置默认应用」，在 Windows 设置中分别确认 `.pdf`、`.epub`、`.md` 和 `.markdown` 的打开方式。
 - **迁移与卸载**　书架和偏好保存在 `%LOCALAPPDATA%\GlassReader`。安装版请通过 Windows「已安装的应用」卸载。移动或删除便携版前，请在原目录注销已启用的集成。详见[迁移与注销步骤](docs/guide.zh-CN.md#windows-集成)。
 
+## 项目初衷
+
+>以图片查看器为例，市面上始终没有一款真正让我满意的软件。
+开源软件往往对 AVIF、JXL 等新一代图像格式的支持不够完善，尤其缺乏对 HDR 显示特性的完整支持。同时，部分软件在界面设计、交互细节和动画流畅度上也不尽如人意，还堆砌了许多日常高频使用中并不需要的功能。
+另一方面，一些闭源商业软件虽然具备不错的 HDR 显示能力，却让我难以接受其封闭的生态和收费模式。
+因此，我决定尝试使用 Rust，从零开始重新打造一系列自己高频使用的软件。
+我的理念很简单：不追求大而全，不盲目堆砌功能，只保留真正高频、实用的核心需求。 把更多精力放在性能、交互、视觉设计和细节打磨上。
+我希望做出来的软件足够简洁、足够流畅、足够美观。
+少一些不必要的功能，多一些恰到好处的体验。
+
+## 🎉同类轻量级Rust重写软件（完善中）
+- 剪贴板 https://github.com/Evelynn226/GlassClip
+- 解压缩软件 https://github.com/Evelynn226/GlassZip
+- 性能监控浮窗 https://github.com/Evelynn226/GlassPulse
+- 文本代码编辑器 https://github.com/Evelynn226/GlassNote
+- 🌟全能图片查看器 https://github.com/Evelynn226/GlassImage
+  
 ## 从源码构建
 
 在 Windows x64 上安装 Rust stable（MSVC）、Visual Studio C++ Build Tools 和 Windows SDK。在项目根目录用 PowerShell 运行以下命令。界面依赖和样书已随源码提供，无需安装 Node.js。
