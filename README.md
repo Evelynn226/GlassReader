@@ -9,7 +9,7 @@
 <p align="center">
   一个软件，三种体验。简洁、高效、轻盈
 </p>
-
+<p align="center">🎉同时欢迎试用轻量级全能图片查看器 https://github.com/Evelynn226/GlassImage</p>
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="#调出封面里的玻璃效果">玻璃设置</a> ·
