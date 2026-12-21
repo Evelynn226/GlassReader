@@ -2,7 +2,7 @@
 members = ["epub-core","thumbnail","engine"]
 resolver = "2"
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 [package]
 name = "GlassReader"
@@ -37,4 +37,3 @@ debug = 0
 
 [features]
 qa=["dep:windows","dep:webview2-com"]
-

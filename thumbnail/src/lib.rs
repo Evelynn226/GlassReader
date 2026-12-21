@@ -4,6 +4,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod bitmap;
+mod pdf;
 mod stream;
 
 use std::cell::RefCell;
@@ -30,6 +31,7 @@ use windows::Win32::UI::Shell::{
 
 const CLSID_MD: GUID = GUID::from_u128(0x189ac473_50e9_4ec8_9e58_3c06af2523fc);
 const CLSID_BOOK: GUID = GUID::from_u128(0xb2e3ab61_9378_41d4_9223_864b39fe2719);
+const CLSID_PDF: GUID = GUID::from_u128(0x5edfbd71_ee91_41f8_a35c_d6a94cfefb93);
 const ALREADY_INITIALIZED: HRESULT = HRESULT::from_win32(ERROR_ALREADY_INITIALIZED.0);
 
 // Sum of live COM objects and outstanding LockServer locks. A single counter makes the unload
@@ -256,10 +258,7 @@ unsafe extern "system" fn get_thumbnail(
         let result = if provider.markdown {
             bitmap::from_cover(include_bytes!("../../assets/md.png"), cx)
         } else {
-            let Some(bytes) = extract(stream, cx) else {
-                return WTS_E_FAILEDEXTRACTION;
-            };
-            bitmap::from_cover(&bytes, cx)
+            extract(stream, cx).unwrap_or(Err(WTS_E_FAILEDEXTRACTION))
         };
         let result = match result {
             Ok(result) => result,
@@ -410,7 +409,7 @@ pub unsafe extern "system" fn DllGetClassObject(
         let Some(clsid) = (unsafe { clsid.as_ref() }) else {
             return E_POINTER;
         };
-        if *clsid != CLSID_BOOK && *clsid != CLSID_MD {
+        if *clsid != CLSID_BOOK && *clsid != CLSID_MD && *clsid != CLSID_PDF {
             return CLASS_E_CLASSNOTAVAILABLE;
         }
         if iid != IClassFactory::IID && iid != IUnknown::IID {
@@ -440,22 +439,34 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     }
 }
 
-fn extract(stream: &IStream, cx: u32) -> Option<Vec<u8>> {
+fn extract(stream: &IStream, cx: u32) -> Option<Result<bitmap::Bitmap, HRESULT>> {
     use std::io::{Read, Seek};
     let mut input = BufReader::with_capacity(65536, stream::Reader::new(stream).ok()?);
     let mut sig = [0u8; 1024];
     let n = input.read(&mut sig).ok()?;
     input.rewind().ok()?;
     if !sig.starts_with(b"PK") && sig[..n].windows(5).any(|w| w == b"%PDF-") {
-        const MAX: u64 = 128 * 1024 * 1024;
+        if let Some(image) = pdf::render(&mut input, cx) {
+            return Some(bitmap::from_bgra(image));
+        }
+        // Small-file fallback when the optional native decoder is unavailable.
+        let mut input = stream::Reader::new(stream).ok()?;
+        const MAX: u64 = 32 * 1024 * 1024;
         if input.seek(std::io::SeekFrom::End(0)).ok()? > MAX {
             return None;
         }
         input.rewind().ok()?;
         let mut bytes = Vec::new();
         input.take(MAX).read_to_end(&mut bytes).ok()?;
-        paper::cover(bytes, cx).ok()
+        Some(bitmap::from_cover(&paper::cover(bytes, cx).ok()?, cx))
     } else {
-        Some(folio_epub::extract_cover(input).ok()??.bytes)
+        if input.seek(std::io::SeekFrom::End(0)).ok()? > 512 * 1024 * 1024 {
+            return None;
+        }
+        input.rewind().ok()?;
+        Some(bitmap::from_cover(
+            &folio_epub::extract_cover(input).ok()??.bytes,
+            cx,
+        ))
     }
 }

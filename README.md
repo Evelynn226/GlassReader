@@ -20,7 +20,7 @@
 
 ## 快速开始
 
-1. 将 Windows x64 便携包 `GlassReader-0.2.0-windows-x64.zip` 完整解压到你喜欢的目录，保留同目录的 `reader_thumbnail.dll`。如果下载的是源码，请先[构建程序](#从源码构建)。
+1. 运行 Windows x64 安装包 `GlassReader-0.2.1-Setup-x64.exe`，在向导中选好盘符与安装目录。保留默认勾选的文件管理器集成即可查看封面。也可以完整解压便携包使用。若下载的是源码，请先[构建程序](#从源码构建)。
 2. 运行 `GlassReader.exe`。按 <kbd>Ctrl</kbd> + <kbd>O</kbd> 打开文件，或把文件拖进窗口。一次拖入多份文档时，第一份会直接打开，其余支持的文件会加入书架。
 3. 试读内置的《渡口与灯》，按 <kbd>Esc</kbd> 回到书架。下次打开时可以接着上次的位置读。
 
@@ -59,15 +59,15 @@
 
 ### Markdown · 左边写，右边看
 
-打开「双栏编辑」，源码和预览会同步滚动。文稿里的 `![封面](./图片/封面.png)` 会从文稿所在目录加载，也支持 Windows 绝对路径和 `file:///`。预览不会加载网络图片。按 <kbd>Ctrl</kbd> + <kbd>S</kbd> 保存，关闭双栏即可专心阅读。
+打开「双栏编辑」，源码和预览会同步滚动。文稿里的 `![封面](./图片/封面.png)` 会从文稿所在目录加载，也支持 Windows 绝对路径和 `file:///`。预览支持 `<img src="assets/icon.png" width="84" alt="">` 等带尺寸的本地图片，不会加载网络图片。按 <kbd>Ctrl</kbd> + <kbd>S</kbd> 保存，关闭双栏即可专心阅读。
 
 ![浅色主题下的《阅读札记》，左侧是 Markdown 源码，右侧实时显示标题、任务列表和表格](docs/images/markdown.webp)
 
 ## Windows 集成
 
-- **右键菜单和缩略图**　选好长期存放程序的目录，在「阅读设置」中开启「右键菜单与文件缩略图」。资源管理器可显示 PDF 首页、EPUB 内嵌封面和 Markdown 专用图标。Windows 11 的「用GlassReader打开」可能位于「显示更多选项」。
+- **右键菜单和缩略图**　选好长期存放程序的目录，在「阅读设置」中确认已开启「右键菜单与文件缩略图」。资源管理器可显示 PDF 首页、EPUB 内嵌封面和 Markdown 专用图标。Windows 11 的「用GlassReader打开」可能位于「显示更多选项」。
 - **默认应用**　点击「设置默认应用」，在 Windows 设置中分别确认 `.pdf`、`.epub`、`.md` 和 `.markdown` 的打开方式。
-- **迁移与卸载**　书架和偏好保存在 `%LOCALAPPDATA%\GlassReader`。移动或删除程序前，请在原目录注销已启用的集成。详见[迁移与注销步骤](docs/guide.zh-CN.md#windows-集成)。
+- **迁移与卸载**　书架和偏好保存在 `%LOCALAPPDATA%\GlassReader`。安装版请通过 Windows「已安装的应用」卸载。移动或删除便携版前，请在原目录注销已启用的集成。详见[迁移与注销步骤](docs/guide.zh-CN.md#windows-集成)。
 
 ## 从源码构建
 
@@ -75,12 +75,13 @@
 
 ```powershell
 cargo build --release --workspace --locked
+Copy-Item .\vendor\reader_pdfium.dll .\target\release\ -Force
 cargo test --release --workspace --locked
 .\target\release\GlassReader.exe
 ```
 
-需要打包时，使用 Python 3 运行 `python -X utf8 tools/pack.py`。便携包、源码包和 SHA-256 校验文件会写入 `dist` 目录。更多测试命令见[构建和测试](docs/guide.zh-CN.md#构建和测试)。
+需要打包时，使用 Python 3 运行 `python -X utf8 tools/pack.py`。需要额外生成安装包时，在命令后附加 `--iscc "Inno Setup 6.7 的 ISCC.exe 路径"`。输出位于 `dist`。更多测试命令见[构建和测试](docs/guide.zh-CN.md#构建和测试)。
 
 ## 组件与致谢
 
-[rf-glass](https://github.com/gelenmedya/rustyfiles/tree/ef1bb6a6e28c8a36db47745cf823df3bd2cbafc5/crates/rf-glass) 来自 RustyFiles，负责桌面玻璃合成。GlassReader 使用 Tao、Wry 和 WebView2 构建窗口与排版界面，使用 Windows.Data.Pdf 和 Windows.Media.Ocr 渲染和识别 PDF。感谢 Folio、GlassNote、Lucide、Marked 与 DOMPurify。详见[组件来源](notices/credits.txt)和[第三方许可](notices/)。
+[rf-glass](https://github.com/gelenmedya/rustyfiles/tree/ef1bb6a6e28c8a36db47745cf823df3bd2cbafc5/crates/rf-glass) 来自 RustyFiles，负责桌面玻璃合成。GlassReader 使用 Tao、Wry 和 WebView2 构建窗口与排版界面，使用 Windows.Data.Pdf 和 Windows.Media.Ocr 渲染和识别 PDF。PDF 封面通过 [PDFium](notices/pdfium.txt) 按需读取。感谢 Folio、GlassNote、Lucide、Marked 与 DOMPurify。详见[组件来源](notices/credits.txt)和[第三方许可](notices/)。

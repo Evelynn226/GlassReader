@@ -34,6 +34,10 @@ impl Drop for Bitmap {
 
 pub(crate) fn from_cover(bytes: &[u8], cx: u32) -> Result<Bitmap, HRESULT> {
     let image = pixels(bytes, cx)?;
+    from_bgra(image)
+}
+
+pub(crate) fn from_bgra(image: RgbaImage) -> Result<Bitmap, HRESULT> {
     let (width, height) = image.dimensions();
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {

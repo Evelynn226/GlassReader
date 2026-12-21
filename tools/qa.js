@@ -140,6 +140,34 @@
       i.getAttribute("src")?.split("/").pop(),
     ]);
     await shot("images");
+    editor.value = [
+      '<p align="center"><img src="测试 图.png" alt="" width="84"></p>',
+      '<img src="测试 图.png" height="46">',
+      '<img src="测试 图.png" width="48" height="32">',
+      '<img src="测试 图.png" width="50%">',
+      '<img src="测试 图.png" style="width:64px;position:fixed" onerror="alert(1)">',
+      '<img src="测试 图.png" width="9000">',
+    ].join("\n\n");
+    preview();
+    const sized = all("#preview img");
+    for (const im of sized) im.loading = "eager";
+    await Promise.all(sized.map((im) => im.decode()));
+    await frame();
+    results.dimensions = sized.map((im) => [im.width, im.height]);
+    const [logo, tall, both, half, styled, wide] = sized;
+    const center = (el) => el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2;
+    const parent = half.parentElement;
+    const style = getComputedStyle(parent);
+    const inner = parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    results.centerOffset = Math.abs(center(logo) - center(logo.parentElement));
+    await shot("dimensions");
+    if (logo.width !== 84 || logo.height !== 84 ||
+        results.centerOffset > 1 ||
+        tall.height !== 46 || tall.width !== 46 || both.width !== 48 || both.height !== 32 ||
+        Math.abs(half.width * 2 - inner) > 2 ||
+        styled.width !== 64 || styled.style.position || styled.hasAttribute("onerror") ||
+        wide.width > previewBox.clientWidth)
+      throw new Error("Markdown 图片尺寸、居中或样式过滤错误");
     editor.value = oldMd;
     saveReport();
     editor.value += '\n\n## 检验 Markdown **排版**\n<img src="bad" onerror="alert(1)">';

@@ -4,7 +4,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use windows::core::HRESULT;
 use windows::Win32::System::Com::{IStream, STREAM_SEEK, STREAM_SEEK_END, STREAM_SEEK_SET};
 
-const MAX_STREAM_LEN: u64 = 512 * 1024 * 1024;
+const MAX_STREAM_LEN: u64 = u32::MAX as u64;
 const MAX_TOTAL_READ: u64 = 256 * 1024 * 1024;
 const MAX_READ_CALL: usize = 256 * 1024;
 const MAX_COM_CALLS: u32 = 65_536;
@@ -24,7 +24,7 @@ impl<'a> Reader<'a> {
         if len > MAX_STREAM_LEN {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "EPUB stream too large",
+                "document stream too large",
             ));
         }
         if raw_seek(stream, 0, STREAM_SEEK_SET)? != 0 {

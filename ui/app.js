@@ -1141,8 +1141,20 @@ function preview() {
   const html = marked.parse(editor.value, { gfm: true });
   // Keep original paths as inert data, never as browser-addressable URLs.
   const local = new Map();
+  const sizes = new Map();
   DOMPurify.addHook("beforeSanitizeAttributes", (el) => {
     if (el.nodeName !== "IMG") return;
+    // Preserve dimensions without admitting arbitrary inline styles or CSS URLs.
+    const size = {};
+    for (const axis of ["width", "height"]) {
+      for (const raw of [el.style[axis], el.getAttribute(axis)]) {
+        const m = /^(\d{1,5}(?:\.\d+)?)(px|%)?$/i.exec(raw?.trim() || "");
+        if (!m) continue;
+        size[axis] = m[1] + (m[2] || "px");
+        break;
+      }
+    }
+    sizes.set(el, size);
     const src = el.getAttribute("src") || "";
     if (/^data:image\/(png|gif|webp|jpeg|bmp);base64,/i.test(src)) return;
     el.removeAttribute("src");
@@ -1161,6 +1173,9 @@ function preview() {
     });
   } finally {
     DOMPurify.removeHook("beforeSanitizeAttributes");
+  }
+  for (const [img, size] of sizes) {
+    if (safe.contains(img)) Object.assign(img.style, size);
   }
   for (const [img, src] of local) {
     if (!safe.contains(img)) continue;

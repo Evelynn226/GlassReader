@@ -1,10 +1,16 @@
-# GlassReader 0.2.0 使用指南
+# GlassReader 0.2.1 使用指南
 
 Windows x64 上的本地阅读器。Rust 负责文件读写、书架、PDF 渲染、OCR、系统集成和玻璃合成，WebView2 负责阅读排版与交互。书架初始提供两本 EPUB、一份扫描版 PDF 和一份 Markdown，便于试读。默认使用炭黑主题。
 
+## 安装和卸载
+
+- **安装版**　运行 `GlassReader-0.2.1-Setup-x64.exe`，选择当前用户可写的本地目录，例如 `D:\应用\GlassReader`。文件管理器集成默认勾选，桌面快捷方式可选。可以通过 Windows「设置 → 应用 → 已安装的应用」卸载，书架、阅读进度和设置仍会保留。
+- **便携版**　完整解压到独立目录，保留 `reader_thumbnail.dll` 和 `reader_pdfium.dll`。从便携版迁移到安装版时，先退出旧版，在旧目录运行 `Unregister.cmd`，然后安装到新目录。
+- **默认应用**　安装不会强制替换原来的默认阅读器。需要更改时请在「阅读设置」里选择「设置默认应用」。
+
 ## 打开文件
 
-完整解压后运行 `GlassReader.exe`。可通过文件选择、从文件管理器拖入窗口、命令行路径打开文档。一次拖入多个文件时，打开首个支持的文件，其余支持的文件加入书架。请以普通用户权限运行，Windows 会阻止从低权限窗口拖入管理员窗口。设置、书架记录、WebView2 配置及示例副本位于 `%LOCALAPPDATA%\GlassReader`。移除书架条目会清除该条目的进度与收藏，保留原文件。多个文档可从资源管理器分别打开到独立窗口。
+运行 `GlassReader.exe`。可通过文件选择、从文件管理器拖入窗口、命令行路径打开文档。一次拖入多个文件时，打开首个支持的文件，其余支持的文件加入书架。请以普通用户权限运行，Windows 会阻止从低权限窗口拖入管理员窗口。设置、书架记录、WebView2 配置及示例副本位于 `%LOCALAPPDATA%\GlassReader`。移除书架条目会清除该条目的进度与收藏，保留原文件。多个文档可从资源管理器分别打开到独立窗口。
 
 ## 快捷键与常用操作
 
@@ -44,7 +50,15 @@ GlassReader 使用 Windows.Data.Pdf 双线程按需渲染，预读并缓存相�
 
 预览支持文稿所在目录的相对路径、上级目录、Windows 绝对路径、file:///、图片数据和 HTML img。切换另存为路径后自动更新相对路径的基准目录。支持 PNG、JPEG、WebP、GIF、BMP 和 SVG。本地图片最大 24 MiB，位图最多 4800 万像素。请只打开可信文稿，本地图片可指向其他文件夹。网络 URL 和 UNC 路径不加载。
 
+HTML 图片可以设置宽、高、百分比宽度和段落居中。也支持行内样式中的像素和百分比尺寸。只设宽度时会按原始比例显示，过大的图片受预览区宽度和窗口高度限制。其他行内样式和脚本会被过滤。
+
 ~~~markdown
+<p align="center">
+  <img src="assets/icon.png" alt="" width="84">
+</p>
+
+<img src="图片/山林.jpg" width="50%" alt="山林">
+
 ![封面](./图片/封面.png)
 ![插图](<../旅行照片/山林 01.jpg>)
 ![地图](D:/资料/地图.png)
@@ -55,8 +69,9 @@ GlassReader 使用 Windows.Data.Pdf 双线程按需渲染，预读并缓存相�
 
 **设置默认应用**　可将完整目录放在任意盘符，选择好位置后打开右上角「阅读设置 → 设置默认应用」。GlassReader 会为当前用户声明 .pdf、.epub、.md、.markdown 支持并打开 Windows 默认应用设置。逐项选择 GlassReader 并确认。旧版系统若停留在列表页，请搜索 GlassReader。也可从文件右键「打开方式 → 选择其他应用」选择并设为始终使用。Windows 负责确认最终选择。
 
-- 在要长期保留的目录里运行 `Register.cmd` 或在设置中打开「右键菜单与文件缩略图」。请保留同目录的 `reader_thumbnail.dll`。注册只影响当前 Windows 账户，不修改默认打开程序。Windows 11 经典菜单项「用GlassReader打开」可在「显示更多选项」内找到。
-- 资源管理器使用中图标或更大视图，并启用缩略图。PDF 用首页，EPUB 用内嵌位图封面，Markdown 用专门绘制的图标。没有可用封面、加密或超出限额时可能显示系统图标。缩略图组件读取的 PDF 上限 128 MiB、EPUB 上限 512 MiB，和主阅读器分开限制。已有文件可能沿用 Windows 缓存。
+- 在要长期保留的目录里运行 `Register.cmd` 或在设置中打开「右键菜单与文件缩略图」。请保留同目录的 `reader_thumbnail.dll` 和 `reader_pdfium.dll`。注册只影响当前 Windows 账户，不修改默认打开程序。Windows 11 经典菜单项「用GlassReader打开」可在「显示更多选项」内找到。
+- 资源管理器使用中图标或更大视图，并启用缩略图。PDF 用首页，EPUB 用内嵌位图封面，Markdown 用专门绘制的图标。没有可用封面、加密或超出限额时可能显示系统图标。PDF 封面使用 PDFium 直接按需读取首页，文件须小于 4 GiB，单次提取最多读取 256 MiB。EPUB 缩略图文件上限为 512 MiB。以上限制与主阅读器分开。
+- 若仍显示旧图标，请在文件夹中按 F5，或退出并重新打开文件管理器。RustyFiles 会缓存缩略图处理程序的检测结果，安装后建议完全退出再启动一次。
 - 注册前会在 `HKCU\Software\GlassReader\PreviousHandlers` 记录原处理程序。移动或删除程序前，在原目录运行 `Unregister.cmd` 或关闭集成，可还原仍由此副本接管的缩略图处理程序，并移除其应用声明。如果已经设为默认应用，请先在系统中选择其他阅读器。DLL 被占用时请退出账户后重试。删除程序文件不删除阅读数据。
 - 命令行也可运行 `GlassReader.exe --register` 和 `GlassReader.exe --unregister`。运行其他目录中的版本时，设置开关显示该副本的注册状态。
 
@@ -72,10 +87,13 @@ GlassReader 使用 Windows.Data.Pdf 双线程按需渲染，预读并缓存相�
 
 ```powershell
 cargo build --release --workspace --locked
+Copy-Item .\vendor\reader_pdfium.dll .\target\release\ -Force
 cargo test --workspace --release --locked
 cargo clippy --workspace --release --all-targets --locked -- -D warnings
 python -X utf8 tools/pack.py
 ```
+
+使用 Inno Setup 6.7 编译中文安装向导时，运行 `python -X utf8 tools/pack.py --iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"`，按实际路径替换编译器位置。
 
 程序和 DLL 在 `target\release`。打包脚本使用 Python 标准库并逐文件校验两个 ZIP。Rust 链接器可能对两个 COM 导出给出 LNK4104 提示。要验证实际加载与 Shell 缩略图，在注册并装好 OCR 语言包后运行以下额外测试。
 
@@ -92,6 +110,7 @@ cargo test --release --workspace --locked -- --include-ignored --nocapture
 | src | 主窗口、系统集成、文件和书架管理 |
 | engine | Windows PDF 渲染、OCR、测试 |
 | epub-core | EPUB 解析、封面和安全正文 |
+| installer、vendor | 中文安装向导、PDFium x64 运行库 |
 | thumbnail | Windows COM 缩略图 DLL 及接口测试 |
 | ui | 内嵌排版、交互、离线 Markdown 依赖 |
 | assets、books | 矢量与多尺寸图标、背景和示例文件 |
