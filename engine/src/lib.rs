@@ -29,6 +29,13 @@ impl Drop for Apartment {
     }
 }
 
+#[derive(serde::Serialize, Debug)]
+pub struct Word {
+    pub text: String,
+    // Normalized to the rendered page, independent of display scale or zoom.
+    pub bounds: [f64; 4],
+}
+
 pub struct Pdf(PdfDocument);
 impl Pdf {
     pub fn open(path: &Path) -> Result<Self> {
@@ -51,14 +58,44 @@ impl Pdf {
         ensure!(aspect.is_finite() && aspect > 0., "无效页面尺寸");
         Ok(aspect)
     }
-    fn render(&self, index: u32, edge: u32) -> Result<InMemoryRandomAccessStream> {
+    fn render(
+        &self,
+        index: u32,
+        edge: u32,
+        tile: Option<[u32; 3]>,
+    ) -> Result<InMemoryRandomAccessStream> {
         let page = self.0.GetPage(index)?;
         let size = page.Size()?;
-        let scale = edge.clamp(32, 4096) as f32 / size.Width.max(size.Height);
-        ensure!(scale.is_finite() && scale > 0., "页面尺寸无效");
+        ensure!(
+            size.Width > 0.
+                && size.Height > 0.
+                && size.Width.is_finite()
+                && size.Height.is_finite(),
+            "页面尺寸无效"
+        );
+        let edge = edge.clamp(32, if tile.is_some() { 8192 } else { 4096 });
+        let scale = edge as f32 / size.Width.max(size.Height);
+        let w = ((size.Width * scale).round() as u32).max(1);
+        let h = ((size.Height * scale).round() as u32).max(1);
         let opts = PdfPageRenderOptions::new()?;
-        opts.SetDestinationWidth(((size.Width * scale).round() as u32).max(1))?;
-        opts.SetDestinationHeight(((size.Height * scale).round() as u32).max(1))?;
+        if let Some([grid, x, y]) = tile {
+            ensure!(
+                matches!(grid, 2 | 4 | 8) && x < grid && y < grid && edge <= grid * 1024,
+                "分块坐标无效"
+            );
+            let div = grid as f32;
+            opts.SetSourceRect(windows::Foundation::Rect {
+                X: size.Width * x as f32 / div,
+                Y: size.Height * y as f32 / div,
+                Width: size.Width / div,
+                Height: size.Height / div,
+            })?;
+            opts.SetDestinationWidth(w.div_ceil(grid))?;
+            opts.SetDestinationHeight(h.div_ceil(grid))?;
+        } else {
+            opts.SetDestinationWidth(w)?;
+            opts.SetDestinationHeight(h)?;
+        }
         let buf = InMemoryRandomAccessStream::new()?;
         page.RenderWithOptionsToStreamAsync(&buf, &opts)?.join()?;
         page.Close()?;
@@ -66,7 +103,12 @@ impl Pdf {
         Ok(buf)
     }
     pub fn png(&self, index: u32, edge: u32) -> Result<Vec<u8>> {
-        let buf = self.render(index, edge)?;
+        Self::bytes(self.render(index, edge, None)?)
+    }
+    pub fn tile(&self, index: u32, edge: u32, coords: [u32; 3]) -> Result<Vec<u8>> {
+        Self::bytes(self.render(index, edge, Some(coords))?)
+    }
+    fn bytes(buf: InMemoryRandomAccessStream) -> Result<Vec<u8>> {
         let n = u32::try_from(buf.Size()?)?;
         let reader = DataReader::CreateDataReader(&buf.GetInputStreamAt(0)?)?;
         ensure!(reader.LoadAsync(n)?.join()? == n, "页面渲染不完整");
@@ -74,22 +116,43 @@ impl Pdf {
         reader.ReadBytes(&mut data)?;
         Ok(data)
     }
-    pub fn ocr(&self, index: u32, en: bool) -> Result<String> {
+    pub fn words(&self, index: u32, en: bool) -> Result<Vec<Vec<Word>>> {
         let tag = if en { "en-US" } else { "zh-Hans-CN" };
         let lang = Language::CreateLanguage(&HSTRING::from(tag))?;
         let engine = OcrEngine::TryCreateFromLanguage(&lang)
             .with_context(|| format!("请在 Windows 语言设置中安装 {tag} 的 OCR 功能"))?;
-        let stream = self.render(index, 2400.min(OcrEngine::MaxImageDimension()?))?;
+        let stream = self.render(index, 2400.min(OcrEngine::MaxImageDimension()?), None)?;
         let bitmap = BitmapDecoder::CreateAsync(&stream)?
             .join()?
             .GetSoftwareBitmapAsync()?
             .join()?;
         let lines = engine.RecognizeAsync(&bitmap)?.join()?.Lines()?;
-        let mut text = Vec::new();
+        let (w, h) = (bitmap.PixelWidth()? as f64, bitmap.PixelHeight()? as f64);
+        let mut result = Vec::new();
         for i in 0..lines.Size()? {
-            text.push(lines.GetAt(i)?.Text()?.to_string());
+            let words = lines.GetAt(i)?.Words()?;
+            let mut line = Vec::new();
+            for j in 0..words.Size()? {
+                let word = words.GetAt(j)?;
+                let r = word.BoundingRect()?;
+                let text = word.Text()?.to_string();
+                if !text.is_empty() && r.Width > 0. && r.Height > 0. {
+                    line.push(Word {
+                        text,
+                        bounds: [
+                            r.X as f64 / w,
+                            r.Y as f64 / h,
+                            r.Width as f64 / w,
+                            r.Height as f64 / h,
+                        ],
+                    });
+                }
+            }
+            if !line.is_empty() {
+                result.push(line);
+            }
         }
-        Ok(text.join("\n"))
+        Ok(result)
     }
 }
 

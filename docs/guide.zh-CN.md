@@ -1,42 +1,56 @@
-# GlassReader 0.2.1 使用指南
+# GlassReader 0.3.0 使用指南
 
-Windows x64 上的本地阅读器。Rust 负责文件读写、书架、PDF 渲染、OCR、系统集成和玻璃合成，WebView2 负责阅读排版与交互。书架初始提供两本 EPUB、一份扫描版 PDF 和一份 Markdown，便于试读。默认使用炭黑主题。
+Windows x64 上的本地阅读器。Rust 负责文件读写、书架、PDF 渲染、OCR、系统集成和玻璃合成，WebView2 负责阅读排版与交互。新书架为空，拖入自己的文档即可开始阅读。默认使用炭黑主题。
 
 ## 安装和卸载
 
-- **安装版**　运行 `GlassReader-0.2.1-Setup-x64.exe`，选择当前用户可写的本地目录，例如 `D:\应用\GlassReader`。文件管理器集成默认勾选，桌面快捷方式可选。可以通过 Windows「设置 → 应用 → 已安装的应用」卸载，书架、阅读进度和设置仍会保留。
+- **安装版**　运行 `GlassReader-0.3.0-Setup-x64.exe`，选择当前用户可写的本地目录，例如 `D:\应用\GlassReader`。文件管理器集成默认勾选，桌面快捷方式可选。可以通过 Windows「设置 → 应用 → 已安装的应用」卸载，书架、阅读进度和设置仍会保留。
 - **便携版**　完整解压到独立目录，保留 `reader_thumbnail.dll` 和 `reader_pdfium.dll`。从便携版迁移到安装版时，先退出旧版，在旧目录运行 `Unregister.cmd`，然后安装到新目录。
 - **默认应用**　安装不会强制替换原来的默认阅读器。需要更改时请在「阅读设置」里选择「设置默认应用」。
 
 ## 打开文件
 
-运行 `GlassReader.exe`。可通过文件选择、从文件管理器拖入窗口、命令行路径打开文档。一次拖入多个文件时，打开首个支持的文件，其余支持的文件加入书架。请以普通用户权限运行，Windows 会阻止从低权限窗口拖入管理员窗口。设置、书架记录、WebView2 配置及示例副本位于 `%LOCALAPPDATA%\GlassReader`。移除书架条目会清除该条目的进度与收藏，保留原文件。多个文档可从资源管理器分别打开到独立窗口。
+运行 `GlassReader.exe`。可通过文件选择、从文件管理器拖入窗口、命令行路径打开文档。一次选择或拖入多个文档时，每份文档会有独立的标签。再次从文件管理器打开文档时，最近使用的窗口会接收新标签，在该窗口重复打开同一文件会切回原标签。请以普通用户权限运行，Windows 会阻止从低权限窗口拖入管理员窗口。
+
+书架、设置、标签和学习笔记位于 %LOCALAPPDATA%\GlassReader。关闭程序时会记录标签顺序和当前文档，重新启动时恢复。后台标签在切换时才加载。可在「阅读设置 → 启动」中关闭此功能。切换标签会保留未保存的 Markdown 编辑，退出前仍需保存文稿。
+
+在标签栏内左右拖动即可排序。把标签向下拖离标签栏，出现「松开以新建窗口」时松手。也可以右键点击标签，选择左右移动或移至新窗口。分离时保留阅读进度与未保存的 Markdown 草稿。如果磁盘上的原稿已变化，先在原窗口另存为。关闭多个窗口后，下次启动恢复最后关闭窗口的标签，窗口布局不会重建。
 
 ## 快捷键与常用操作
 
 | 操作 | 快捷键或入口 |
 | --- | --- |
-| 打开 | Ctrl+O |
+| 打开新标签 | Ctrl+O 或 Ctrl+T |
+| 切换标签 | Ctrl+Tab、Ctrl+Shift+Tab |
+| 左移或右移当前标签 | Ctrl+Shift+Page Up / Page Down |
+| 移至新窗口 | Ctrl+Shift+N |
+| 关闭当前标签 | Ctrl+W 或鼠标中键点击标签 |
+| 全局界面字体 | 阅读设置 → 全局界面字体，同时应用到大标题、菜单和 Markdown 编辑预览 |
 | 搜索书架 | Ctrl+K |
 | 切换页或章节 | ← / →、Page Up / Page Down、滚轮，输入页码或章节号后回车 |
 | 缩放 | Ctrl+滚轮、Ctrl+加减号、Ctrl+0 复位 |
-| 返回书架 | Ctrl+W 或 Esc |
+| 返回书架，保留标签 | 点击「书架」或 Esc |
 | Markdown 保存 / 另存为 | Ctrl+S / Ctrl+Shift+S |
 | 玻璃、明暗主题、动画 | 右上角设置 |
 | EPUB 字体、字号、行高、字间距和 1–3 栏 | 工具栏「排版」 |
-| PDF 文字识别 | 工具栏 OCR，选语言和页码，再点「识别本页」 |
+| PDF 文字识别 | 点击 OCR，在原页拖选文字，按 Ctrl+C 复制 |
+| 学习工具 | PDF 工具栏「笔记」 |
+| 检查更新 | 书架或设置中的「关于与更新」 |
+
+默认启动时和运行期间每 24 小时会访问 GitHub 检查更新。可在「阅读设置 → 启动」中关闭自动检查，保留手动检查。发现新版后点击「前往下载」，在默认浏览器中下载安装包。
 
 ## PDF 与离线文字识别
 
 点击工具栏「连续」切换逐屏翻页与纵向连续滚动，可同时启用「双页」。连续模式按首页比例分配行高，不同比例的页面会保留空白。放大后可以横向滚动，也可以在阅读设置里单独开启「PDF 深色纸张」。
 
-GlassReader 使用 Windows.Data.Pdf 双线程按需渲染，预读并缓存相邻页面。页面按位图显示，长边最多 4096 像素，不提供原生文字选择、编辑或批注。
+GlassReader 使用 Windows.Data.Pdf 按需渲染，预读相邻页。放大时先显示缓存预览，再按可见区域分块补充细节。连续滚动由 Chromium 处理。
 
-用《旷野来信》试一下 Windows.Media.Ocr 离线识别。
-
-1. 翻到第 2 页，打开「OCR」，选择「简体中文」和「第 2 页」。
-2. 点击「识别本页」，对照原文校对错字，再点「复制文字」。换页前请先复制需要保留的内容。
-3. 要试英文识别，翻到第 3 页，选择「English」和「第 3 页」。
+1. 打开需要识别的 PDF 页面，打开「OCR」，等页面识别完成，拖选需要的文字，点「复制」或按 H 高亮、U 加下划线、S 加删除线、N 写批注。识别使用 Windows.Media.Ocr 离线完成，可能有错字。
+2. 在「笔记」中切换简体中文与 English。选择「纯文本」可以用所选字体阅读识别结果，再次点击可返回原版面。原 PDF 内嵌字体保持不变。
+3. 打开「笔记」，可拖画高亮、下划线、删除线、矩形或椭圆。用「画笔」连续书写，按 Esc 退出。选择「批注」或「文字」再点击页面放置内容。「本页笔记」记录整页心得，可从列表中搜索和编辑。
+4. 切到「选择」，在当前页内拖动已有标注，拖动圆点调整范围或文字框宽度。选中后按方向键微调，按住 Shift 每次移动 10 像素。浮动工具栏可改色、编辑、复制和删除。双击标注或按 Enter，按类型可设置字体、字号、粗体、斜体、线宽和不透明度。
+5. Delete 删除选中的标注，Ctrl+Z 撤销，Ctrl+Y 或 Ctrl+Shift+Z 重做。每个 PDF 标签保留最近 80 步，关闭标签后清空操作历史。可按页码、类型、摘录或笔记内容查找标注，点击列表中的页码定位。
+6. 学习记录按文件路径保存在本机 %LOCALAPPDATA%\GlassReader\annotations.json，不会写回 PDF。移动或重命名原文件后，记录仍与旧路径关联。
 
 ## EPUB 排版
 
@@ -47,6 +61,8 @@ GlassReader 使用 Windows.Data.Pdf 双线程按需渲染，预读并缓存相�
 ## Markdown 与本地图片
 
 支持 UTF-8 编码的 `.md` 和 `.markdown` 文件，单文件最大 16 MiB。双栏编辑会同步预览和滚动，关闭双栏可单独阅读。保存保留原有 UTF-8 BOM 与常见 CRLF，检查磁盘内容后在原目录用临时文件替换。关闭含未保存更改的文档时会询问。
+
+在 Markdown 页面拖入一张或多张本地图片，可在当前光标处生成图片引用并预览。同一盘符使用相对路径，不同盘符使用 file:/// 地址。原图保留在原位置，按 Ctrl+S 保存文稿。
 
 预览支持文稿所在目录的相对路径、上级目录、Windows 绝对路径、file:///、图片数据和 HTML img。切换另存为路径后自动更新相对路径的基准目录。支持 PNG、JPEG、WebP、GIF、BMP 和 SVG。本地图片最大 24 MiB，位图最多 4800 万像素。请只打开可信文稿，本地图片可指向其他文件夹。网络 URL 和 UNC 路径不加载。
 
@@ -79,11 +95,11 @@ HTML 图片可以设置宽、高、百分比宽度和段落居中。也支持行
 
 推荐 Windows 11 x64、Microsoft Edge WebView2 Runtime、Microsoft Visual C++ 2015–2022 x64 运行库，以及支持 Direct3D 的显卡驱动。OCR 需要 Windows 语言可选功能中的简体中文和英语（美国）OCR 组件。没有对应语言包时仍可阅读。
 
-使用 [RustyFiles rf-glass](https://github.com/gelenmedya/rustyfiles/tree/ef1bb6a6e28c8a36db47745cf823df3bd2cbafc5/crates/rf-glass)，固定到提交 `ef1bb6a6e28c8a36db47745cf823df3bd2cbafc5`。状态栏只显示阅读信息。磨砂、染色、折射和饱和度直连引擎，底色浓度控制前景覆盖。降低底色浓度会使桌面更明显。桌面捕获用于本地实时合成，应用不保存桌面画面。部分机器上引擎回退到 Affinity 模式会让窗口从截图和共享屏幕消失，可暂时关闭玻璃。引擎等待或失败时使用纯色底。
+使用 [RustyFiles rf-glass](https://github.com/gelenmedya/rustyfiles/tree/7adc4024de7b043319a4e6da4165a7ed79d182ca/crates/rf-glass)，固定到提交 `7adc4024de7b043319a4e6da4165a7ed79d182ca`。状态栏只显示阅读信息。磨砂、染色、折射和饱和度直连引擎，底色浓度控制前景覆盖。降低底色浓度会使桌面更明显。桌面捕获用于本地实时合成，应用不保存桌面画面。部分机器上引擎回退到 Affinity 模式会让窗口从截图和共享屏幕消失，可暂时关闭玻璃。启动时等待玻璃首帧，捕获失败时回退到纯色底。
 
 ## 构建和测试
 
-安装 Rust stable MSVC x64、Visual Studio C++ Build Tools 与 Windows SDK。构建时 Cargo 会拉取锁定的依赖，界面依赖和样书已经内嵌，无需 npm 或 Python 即可编译。建议在项目目录运行以下 PowerShell 命令。
+安装 Rust stable MSVC x64、Visual Studio C++ Build Tools 与 Windows SDK。构建时 Cargo 会拉取锁定的依赖，界面依赖已经内嵌，无需 npm 或 Python 即可编译。建议在项目目录运行以下 PowerShell 命令。
 
 ```powershell
 cargo build --release --workspace --locked
@@ -99,7 +115,7 @@ python -X utf8 tools/pack.py
 
 ```powershell
 $env:READER_THUMBNAIL_DLL = (Resolve-Path target/release/reader_thumbnail.dll).Path
-$env:READER_THUMBNAIL_FIXTURE = (Resolve-Path books/旷野来信.pdf).Path
+$env:READER_THUMBNAIL_FIXTURE = (Resolve-Path tests/fixtures/旷野来信.pdf).Path
 cargo test --release --workspace --locked -- --include-ignored --nocapture
 ```
 
@@ -113,7 +129,7 @@ cargo test --release --workspace --locked -- --include-ignored --nocapture
 | installer、vendor | 中文安装向导、PDFium x64 运行库 |
 | thumbnail | Windows COM 缩略图 DLL 及接口测试 |
 | ui | 内嵌排版、交互、离线 Markdown 依赖 |
-| assets、books | 矢量与多尺寸图标、背景和示例文件 |
+| assets、tests | 矢量与多尺寸图标、背景和仅在测试中使用的文件 |
 | docs | 使用指南、界面展示图、壁纸与 GitHub 社交预览图 |
 | tools | 打包、测试和可选素材生成脚本 |
 

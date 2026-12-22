@@ -74,7 +74,7 @@ cover=title(cover,'渡 口 与 灯','T H E   F E R R Y   L I G H T')
 from io import BytesIO
 def makebook(name,cover,chapters=None):
     png=BytesIO();cover.save(png,format='PNG')
-    with ZipFile('tools/渡口与灯.epub') as src,ZipFile('books/'+name+'.epub','w') as out:
+    with ZipFile('tools/渡口与灯.epub') as src,ZipFile('tests/fixtures/'+name+'.epub','w') as out:
         for f in src.namelist():
             b=src.read(f)
             if f.endswith('.png'):b=png.getvalue()
@@ -115,5 +115,5 @@ for i,lines in enumerate([['风从沙丘的另一边吹来','在天亮之前，�
     for j,line in enumerate(lines):
         d.text((100,300+j*160),line,'#28232a',font(62 if not j else 47,'msyhbd' if not j else 'msyh'))
     pages.append(p)
-pages[0].save('books/旷野来信.pdf',save_all=True,append_images=pages[1:],resolution=144.,quality=94)
+pages[0].save('tests/fixtures/旷野来信.pdf',save_all=True,append_images=pages[1:],resolution=144.,quality=94)
 

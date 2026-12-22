@@ -21,7 +21,7 @@
   --wash: 1;
   --text: #e1e1de;
   --paper: #202021;
-  --glass: rgb(var(--bg)/var(--wash));
+  --glass: rgb(var(--bg) / var(--wash));
 }
 :root.light {
   color-scheme: light;
@@ -231,7 +231,7 @@ kbd {
 }
 #nav,
 #toc,
-#recognition {
+#study {
   display: flex;
   flex-direction: column;
   width: 195px;
@@ -321,9 +321,9 @@ p {
 #hero h1 {
   margin: 9px 0 5px;
   font:
-    600 32px/1.38 "LXGW WenKai",
-    "KaiTi",
-    "Microsoft YaHei UI";
+    600 32px/1.38 "SimHei",
+    "Microsoft YaHei UI",
+    sans-serif;
   letter-spacing: 2px;
   max-width: 64%;
   white-space: nowrap;
@@ -643,13 +643,6 @@ footer {
   transform-origin: top center;
   will-change: transform;
 }
-#spread img {
-  display: block;
-  box-shadow: 0 5px 16px #0003;
-  flex: none;
-  min-width: 0;
-  background: white;
-}
 #pdf.invert img {
   filter: invert(0.9) hue-rotate(180deg);
 }
@@ -673,7 +666,7 @@ article {
   overflow-wrap: anywhere;
   color: var(--text);
   font:
-    var(--size)/var(--lh) var(--font),
+    var(--size) / var(--lh) var(--font),
     serif;
   letter-spacing: var(--ls);
 }
@@ -756,7 +749,7 @@ textarea {
 }
 #editor {
   font:
-    var(--code)/1.8 Consolas,
+    var(--code) / 1.8 Consolas,
     "Microsoft YaHei UI",
     monospace;
   border-right: 1px solid var(--line);
@@ -769,22 +762,6 @@ textarea {
   font-size: var(--mdsize);
   letter-spacing: 0;
   line-height: 1.78;
-}
-#recognition {
-  width: 285px;
-  border-left: 1px solid var(--line);
-  padding: 14px;
-  gap: 13px;
-}
-#recognition select {
-  flex: 1;
-}
-#output {
-  flex: 1;
-  padding: 11px;
-  border-radius: 7px;
-  background: var(--hover);
-  line-height: 1.7;
 }
 #drawer,
 dialog {
@@ -990,15 +967,9 @@ dialog p {
   overflow: hidden;
   position: relative;
 }
-.pageSlot span {
+.pageSlot > span {
   color: var(--mute);
   font-size: 13px;
-}
-.pageSlot img {
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  object-fit: contain;
 }
 #defaults {
   margin: 12px 0;
@@ -1014,4 +985,721 @@ dialog p {
     font-size: 0;
     gap: 0;
   }
+}
+
+h1,
+h2,
+h3,
+#docName,
+.title {
+  font-family: "SimHei", "Microsoft YaHei UI", sans-serif;
+}
+.appInfo {
+  margin-top: 22px;
+  gap: 16px;
+}
+.appInfo svg {
+  width: 58px;
+  height: 58px;
+}
+.appInfo b {
+  font: 600 22px "Segoe UI";
+}
+#version {
+  color: var(--soft);
+  font-size: 13px;
+  margin-top: 4px;
+}
+#about {
+  width: 408px;
+}
+#about p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+#releases {
+  color: var(--accent);
+}
+#aboutBtn {
+  font-size: 13px;
+  color: var(--soft);
+}
+.sheet {
+  position: relative;
+  flex: none;
+  background: white;
+  box-shadow: 0 5px 16px #0003;
+  overflow: hidden;
+  container-type: size;
+}
+.pageSlot {
+  container-type: size;
+}
+.pageSlot .sheet {
+  width: min(100cqw, calc(100cqh * var(--ratio)));
+}
+.sheet img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tiles,
+.words,
+.annotations,
+.cell,
+.draft,
+.word,
+.mark {
+  position: absolute;
+}
+.tiles,
+.words,
+.annotations {
+  inset: 0;
+  pointer-events: none;
+}
+.tiles,
+.annotations {
+  overflow: hidden;
+}
+.words {
+  display: none;
+}
+.selecting .words {
+  display: block;
+  user-select: text;
+  cursor: text;
+  pointer-events: auto;
+}
+.word {
+  white-space: pre;
+  transform-origin: left top;
+  color: transparent;
+  line-height: 1;
+  font-family: "Microsoft YaHei UI";
+  user-select: text;
+}
+.word::selection {
+  background: #1686f766;
+  color: transparent;
+}
+.ocrBadge {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  background: #15252ce0;
+  color: white;
+  font-size: 12px;
+  border-radius: 8px;
+  user-select: none;
+}
+.reflowText {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  color: var(--text);
+  padding: 6%;
+  font:
+    clamp(15px, 4cqw, 42px) / 1.85 var(--pdf-font),
+    sans-serif;
+}
+.readingText .annotations {
+  display: none;
+}
+.drawing .sheet {
+  touch-action: none;
+  cursor: crosshair;
+}
+.mark {
+  padding: 0;
+  min-width: 0;
+  pointer-events: auto;
+  border-radius: 2px;
+}
+.selecting .mark,
+.drawing .mark {
+  pointer-events: none;
+}
+.mark.highlight,
+.draft {
+  background: var(--ink, #ffd042);
+  opacity: 0.45;
+}
+.mark.highlight:hover {
+  opacity: 0.63;
+}
+.mark.pin {
+  background: var(--ink);
+  color: #252526;
+  width: 24px;
+  height: 24px;
+  border-radius: 50% 50% 50% 4px;
+  box-shadow: 0 2px 8px #0003;
+}
+.mark.pin svg {
+  width: 15px;
+}
+.mark.freeText {
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.25;
+}
+.mark.freeText:hover {
+  outline: 1px dashed currentColor;
+}
+#selectionBar {
+  position: fixed;
+  z-index: 4;
+  background: var(--solid);
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 24px #0003;
+  border-radius: 10px;
+  font-size: 13px;
+}
+#study {
+  width: 268px;
+  border-left: 1px solid var(--line);
+  border-right: 0;
+  padding: 14px;
+  gap: 10px;
+  font-size: 13px;
+}
+#study b {
+  font-size: 16px;
+}
+#study button {
+  gap: 5px;
+  font-size: 13px;
+}
+#tools {
+  gap: 3px;
+  background: var(--hover);
+  padding: 4px;
+  border-radius: 9px;
+}
+#tools button {
+  flex: 1;
+  padding: 0 4px;
+}
+#toolHint,
+#study small,
+.emptyNotes {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--mute);
+}
+#toolHint {
+  min-height: 41px;
+}
+#study select {
+  flex: 1;
+  width: 0;
+}
+#study #reflow,
+#study #selectMode {
+  width: 100px;
+  justify-content: flex-start;
+}
+#markList {
+  flex: 1;
+  min-height: 88px;
+  border-top: 1px solid var(--line);
+  overflow: auto;
+  padding: 6px 0;
+}
+#marksTitle {
+  color: var(--accent);
+}
+.entry {
+  margin: 9px 0;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border-left: 3px solid;
+  background: var(--hover);
+}
+.entry button {
+  justify-content: flex-start;
+  max-width: 100%;
+  text-align: left;
+}
+.jumpMark {
+  color: var(--soft);
+  font-size: 12px !important;
+  height: 25px;
+}
+.editMark {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  width: 100%;
+}
+.emptyNotes {
+  text-align: center;
+  padding-top: 28px;
+}
+#noteBody {
+  background: var(--hover);
+  padding: 12px;
+  line-height: 1.6;
+  resize: vertical;
+  width: 100%;
+  min-height: 130px;
+  max-height: 40vh;
+  border-radius: 8px;
+  user-select: text;
+}
+#annotation {
+  display: none;
+}
+#annotation[open] {
+  display: grid;
+  gap: 16px;
+}
+#noteColor {
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+@media (max-width: 920px) {
+  #toolbar #notes,
+  #toolbar #ocr {
+    font-size: 0;
+    gap: 0;
+  }
+  #study {
+    width: 242px;
+    padding: 9px;
+  }
+}
+
+/* Keep the dialog within the viewport even if the font list contains very long names. */
+#annotation {
+  width: min(440px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+}
+#annotation > *,
+#annotation .row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+#annotation #noteTitle {
+  overflow-wrap: anywhere;
+}
+#annotation #noteFont {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+#noteSize,
+#noteColor,
+#closeNote,
+#saveNote,
+#deleteNote {
+  flex: none;
+}
+#annotation #closeNote {
+  min-width: 32px;
+}
+#noteBody {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+}
+#annotation .noteStyle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 34px;
+}
+:root,
+#brand,
+kbd,
+.tag,
+.appInfo b,
+#preview,
+#editor {
+  font-family: var(--ui, "Segoe UI Variable"), "Microsoft YaHei UI", sans-serif;
+}
+#editor {
+  font-family: var(--ui, Consolas), "Microsoft YaHei UI", monospace;
+}
+#hero h1,
+h1,
+h2,
+h3,
+#docName,
+.title {
+  font-family: var(--ui, "SimHei"), "Microsoft YaHei UI", sans-serif;
+}
+#available {
+  background: var(--active);
+  color: var(--accent);
+  font-size: 12px;
+}
+#tabs,
+#tabList,
+.tabEntry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+#tabs {
+  flex: none;
+  height: 40px;
+  border-bottom: 1px solid var(--line);
+  padding: 3px 12px;
+  gap: 7px;
+  background: rgb(var(--sheet) / 0.2);
+  font-size: 13px;
+}
+#tabs button {
+  height: 30px;
+  gap: 7px;
+}
+#shelfTab,
+#newTab {
+  flex: none;
+}
+#tabList {
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 5px;
+}
+.tabEntry {
+  flex: 0 1 auto;
+  width: 184px;
+  min-width: 132px;
+  max-width: 226px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: var(--soft);
+}
+.tabEntry:hover {
+  background: var(--hover);
+}
+.tabEntry.current {
+  background: var(--active);
+  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+/* Only the tab container paints the background, including on hover and press. */
+#tabs .tabEntry > button {
+  background: transparent;
+  color: inherit;
+}
+#tabs .tabName {
+  min-width: 0;
+  justify-content: flex-start;
+  flex: 1;
+  padding: 0 4px 0 9px;
+}
+.tabName span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabName svg {
+  width: 15px;
+  flex: none;
+}
+#tabs .closeTab {
+  padding: 0;
+  flex: none;
+  min-width: 23px;
+  height: 23px;
+  margin-right: 4px;
+}
+.closeTab svg {
+  width: 13px;
+}
+#tabs .tabEntry > .closeTab:hover {
+  color: var(--fg);
+}
+#newTab {
+  color: var(--soft);
+}
+@media (max-width: 930px) {
+  #search {
+    min-width: 110px;
+  }
+  #brand {
+    flex: none;
+    width: 150px;
+  }
+  #choose {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+  #breadcrumbs {
+    max-width: 32%;
+  }
+}
+
+.tabName {
+  touch-action: none;
+}
+.tabEntry.dragging {
+  opacity: 0.28;
+}
+.tabEntry.beforeDrop {
+  box-shadow: -3px 0 var(--accent);
+}
+.tabEntry.afterDrop {
+  box-shadow: 3px 0 var(--accent);
+}
+.tabGhost,
+.tabMenu,
+.markBar {
+  position: fixed;
+  z-index: 18;
+  padding: 5px;
+  background: var(--solid);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: 0 6px 24px #0004;
+  font-size: 13px;
+}
+.tabMenu button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 18px 0 10px;
+}
+.tabGhost {
+  pointer-events: none;
+  max-width: 184px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 8px 14px;
+  border-color: var(--accent);
+}
+.tabGhost.outside {
+  background: var(--accent);
+  color: var(--solid);
+}
+
+/* Study tools and direct page editing */
+#tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+#tools button {
+  padding: 0 2px;
+  height: 29px;
+  white-space: nowrap;
+}
+#tools svg,
+#study > div:first-child svg {
+  width: 16px;
+  height: 16px;
+}
+#study {
+  gap: 8px;
+}
+#study > div:first-child {
+  gap: 4px;
+}
+#toolHint {
+  min-height: 34px;
+  line-height: 1.45;
+}
+#searchMarks {
+  height: 29px;
+  flex: none;
+  background: var(--hover);
+  padding: 4px 9px;
+  border-radius: 7px;
+}
+#inks {
+  flex: 1;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 0 5px;
+}
+.swatch {
+  height: 17px;
+  width: 17px;
+  min-width: 17px;
+  padding: 0;
+  box-shadow: inset 0 0 0 1px #8885;
+  border-radius: 50%;
+}
+.swatch:hover,
+.swatch.chosen {
+  outline: 1px solid var(--fg);
+  outline-offset: 2px;
+}
+#inkColor {
+  height: 26px;
+  width: 28px;
+  cursor: pointer;
+  padding: 0;
+}
+.markBar {
+  gap: 7px;
+  padding: 4px 6px 4px 12px;
+  z-index: 4;
+}
+.markBar button:not(.swatch) {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.markBar svg {
+  width: 16px;
+}
+.markBar button:last-child:hover,
+#deleteNote:hover {
+  color: #ff706c;
+}
+.mark {
+  cursor: grab;
+  touch-action: none;
+  transition: none;
+  min-height: 0;
+}
+.mark:active,
+.tabName:active {
+  transform: none;
+}
+.mark:not(.highlight, .pin):hover {
+  background: none;
+}
+.mark:hover {
+  outline: 1px dashed #3986dc;
+}
+.mark.focused {
+  z-index: 1;
+  outline: 0;
+}
+.markFrame {
+  position: absolute;
+  outline: 1.5px solid #2682dc;
+  outline-offset: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+.knob {
+  width: 10px;
+  height: 10px;
+  background: white;
+  border: 1.6px solid #2682dc;
+  border-radius: 50%;
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 1px 4px #0003;
+}
+.nw,
+.ne {
+  top: -6px;
+}
+.se,
+.sw {
+  bottom: -6px;
+}
+.nw,
+.sw,
+.w {
+  left: -6px;
+}
+.ne,
+.se,
+.e {
+  right: -6px;
+}
+.nw,
+.se {
+  cursor: nwse-resize;
+}
+.ne,
+.sw {
+  cursor: nesw-resize;
+}
+.e,
+.w {
+  top: calc(50% - 5px);
+  cursor: ew-resize;
+}
+.mark.freeText {
+  display: block;
+  height: auto;
+}
+.mark.box,
+.mark.ellipse {
+  border: var(--stroke) solid var(--ink);
+}
+.mark.ellipse {
+  border-radius: 50%;
+}
+.mark.underline:after,
+.mark.strike:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--stroke);
+  background: var(--ink);
+}
+.mark.strike:after {
+  bottom: 45%;
+}
+.mark.pen {
+  pointer-events: none;
+  overflow: visible;
+}
+.mark.pen svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: var(--stroke);
+  stroke: var(--ink);
+}
+#pdf:not(.drawing, .selecting) .pen polyline {
+  pointer-events: stroke;
+  cursor: grab;
+}
+.sketch {
+  pointer-events: none;
+}
+#appearance {
+  font-size: 13px;
+}
+#appearance input {
+  min-width: 48px;
+  flex: 1;
+  accent-color: var(--accent);
+}
+#appearance output {
+  min-width: 34px;
+  text-align: right;
+}
+#appearance button {
+  padding: 0;
+}
+#strokeSize {
+  padding: 0 6px;
+}
+#strokeLabel {
+  margin-right: 4px;
 }

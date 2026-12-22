@@ -39,7 +39,7 @@ pub fn fonts() -> BTreeSet<String> {
 }
 
 pub fn look(hwnd: isize, v: &Value) {
-    let dark = v["dark"] == true;
+    let dark = v["dark"] != false;
     let dwm = |id, n: i32| unsafe {
         windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
             hwnd as _,
@@ -54,13 +54,13 @@ pub fn look(hwnd: isize, v: &Value) {
         rf_glass::detach(hwnd);
         return;
     }
-    let number = |k: &str| v[k].as_f64().unwrap_or(55.) as f32;
+    let number = |k: &str, fallback: f64| v[k].as_f64().unwrap_or(fallback) as f32;
     rf_glass::set_look(
         rf_glass::LookParams {
-            frost: number("frost"),
-            tint: number("tint"),
-            saturation: number("saturation"),
-            refraction: number("refraction"),
+            frost: number("frost", 55.),
+            tint: number("tint", 65.),
+            saturation: number("saturation", 50.),
+            refraction: number("refraction", 52.),
         }
         .clamped(),
     );
@@ -82,4 +82,22 @@ pub fn status(hwnd: isize) -> Value {
         Failed(_) => "failed",
     };
     json!({"state":state,"frames":rf_glass::present_seq(hwnd),"mode":format!("{:?}",rf_glass::capture_mode())})
+}
+
+// Let upstream render into a cloaked window while its first frame is pending.
+pub fn opening(hwnd: isize, on: bool) -> bool {
+    let cloak = on as i32;
+    rf_glass::set_opening(hwnd, on);
+    let ok = unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(
+            hwnd as _,
+            13,
+            (&cloak as *const i32).cast(),
+            4,
+        )
+    } >= 0;
+    if !ok {
+        rf_glass::set_opening(hwnd, false);
+    }
+    ok
 }

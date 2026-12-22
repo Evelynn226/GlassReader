@@ -21,7 +21,7 @@ fn registered_covers() {
             .join(".work")
             .join(format!("{}-{}", std::process::id(), name));
         std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
-        std::fs::copy(dir.join("books").join(name), &copy).unwrap();
+        std::fs::copy(dir.join("tests/fixtures").join(name), &copy).unwrap();
         unsafe {
             let item: IShellItemImageFactory =
                 SHCreateItemFromParsingName(&HSTRING::from(copy.as_os_str()), None).unwrap();
@@ -102,7 +102,7 @@ fn pdf_thumbnail_cache() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap();
-    let normal = root.join("books/旷野来信.pdf");
+    let normal = root.join("tests/fixtures/旷野来信.pdf");
     let extra = std::env::var_os("READER_LARGE_PDF").map(std::path::PathBuf::from);
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();

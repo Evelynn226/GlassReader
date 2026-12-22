@@ -46,9 +46,15 @@ window.receive = (m) => {
     if (p) m.error ? p.fail(new Error(m.error)) : p.ok(m.data);
     return;
   }
+  if (m.event === "shelf") {
+    shelf[m.path] = m.data;
+    return;
+  }
   $("drop").hidden = m.event !== "drag";
   if (m.event === "close") leave(true);
-  if (m.event === "drop") queueDrop(m.paths);
+  if (m.event === "drag")
+    $("drop").textContent = is("md") ? "松开以插入图片或打开文档" : "松开以打开文档";
+  if (m.event === "drop" || m.event === "launch") queueDrop(m.paths);
 };
 // Coalesce per-file native events and WebView batches.
 const pendingDrops = new Set();
@@ -57,22 +63,27 @@ function queueDrop(paths) {
   for (const path of paths) pendingDrops.add(path);
   clearTimeout(dropTimer);
   dropTimer = setTimeout(async function flush() {
-    if (busy || saving || $("confirm").open) {
+    if (!sessionReady || quitting || !canSwitch()) {
       dropTimer = setTimeout(flush, 120);
       return;
     }
-    const files = [...pendingDrops].filter((p) => /\.(epub|pdf|md|markdown)$/i.test(p));
+    const batch = [...pendingDrops];
     pendingDrops.clear();
-    if (!files.length) return toast("请拖入 PDF、EPUB 或 Markdown 文件");
+    const files = batch.filter(supported);
+    const pictures = batch.filter(
+      (p) => /^[a-z]:[\\/]/i.test(p) && /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(p),
+    );
     if (!$("drawer").hidden) drawer();
-    await openDoc(files[0]);
-    if (doc?.path !== files[0]) return;
-    for (const path of files.slice(1)) if (!shelf[path]) await record(path, {});
-    if (files.length > 1) toast("已打开首个文件，其余文件已加入书架");
+    if (files.length) await openFiles(files);
+    if (is("md") && pictures.length) await insertPictures(pictures);
+    else if (!files.length && batch.length) toast("请拖入文档，或先打开 Markdown 再拖入图片");
   }, 40);
 }
 const defaults = {
   dark: true,
+  autoUpdate: true,
+  restoreTabs: true,
+  uiFont: "",
   glass: true,
   frost: 55,
   tint: 65,
@@ -87,6 +98,8 @@ const defaults = {
   dual: false,
   continuous: false,
   anim: true,
+  pdfFont: "Microsoft YaHei UI",
+  ocrLang: "zh",
   layout: "grid",
   invert: false,
   edit: true,
@@ -106,7 +119,7 @@ let prefs = { ...defaults },
 const is = (type) => doc?.type === type;
 const motion = () => prefs.anim && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function engine(st) {
-  let live = st.state === "running";
+  let live = st.state === "running" || st.state === "starting";
   root.style.setProperty("--wash", live && prefs.glass ? prefs.wash / 100 : 1);
 }
 async function look() {
@@ -114,9 +127,21 @@ async function look() {
   $("theme").innerHTML = icon(prefs.dark ? "sun" : "moon");
   engine(await ask("look", prefs));
 }
+let persisted = {};
+async function writePreferences() {
+  const data = { ...prefs };
+  const patch = Object.fromEntries(Object.entries(data).filter(([key, v]) => persisted[key] !== v));
+  for (const key of Object.keys(persisted)) if (!(key in data)) patch[key] = null;
+  await ask("preferences", { data, patch });
+  persisted = data;
+}
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => ask("preferences", { data: prefs }), 180);
+  saveTimer = setTimeout(writePreferences, 180);
+}
+function interfaceFont() {
+  if (prefs.uiFont) root.style.setProperty("--ui", JSON.stringify(prefs.uiFont));
+  else root.style.removeProperty("--ui");
 }
 function typography() {
   const zoom = (doc?.zoom || 100) / 100;
@@ -141,17 +166,22 @@ async function drawer() {
     `<label><span>${name}</span><input data-opt="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${prefs[k]}"><output>${prefs[k]}</output></label>`;
   const flag = (k, name) =>
     `<label><input type="checkbox" data-opt="${k}" ${prefs[k] ? "checked" : ""}>${name}</label>`;
-  const appearance = `<h4>外观与玻璃</h4><div class="row">${flag("dark", "深色模式")}${flag("glass", "rf-glass")}</div>
+  const appearance = `<h4>全局界面字体</h4><select data-opt="uiFont" id="uiFont" aria-label="全局界面字体" style="width:100%"></select><h4>外观与玻璃</h4><div class="row">${flag("dark", "深色模式")}${flag("glass", "rf-glass")}</div>
     ${range("frost", "磨砂") + range("tint", "染色") + range("saturation", "饱和度") + range("refraction", "折射") + range("wash", "底色浓度", 0, 100)}
     <p>降低底色浓度可看清玻璃效果。部分系统开启玻璃后，截图会隐藏窗口。</p>`;
   const type = `<h4>EPUB 排版</h4><select data-opt="font" id="font" style="width:100%"></select>
     ${range("size", "字号", 13, 38) + range("lh", "行高", 1.1, 2.6, 0.05) + range("ls", "字间距", 0, 5, 0.1) + range("cols", "每屏栏数", 1, 3)}`;
   pane.innerHTML = `<div class="row"><h3>阅读设置</h3>${gap}${button("reset", "rotate-ccw", "恢复默认偏好")}${button("dismiss", "x", "关闭设置")}</div>
     ${is("epub") ? type + appearance : appearance + type}
-    <h4>交互与系统</h4>${flag("anim", "平滑滚动与缩放回弹")}${flag("invert", "PDF 深色纸张")}
+    <h4>启动</h4>${flag("restoreTabs", "恢复标签页和阅读位置")}${flag("autoUpdate", "自动检查更新")}
+    <h4>交互与系统</h4>${flag("anim", "翻页与缩放动画")}${flag("invert", "PDF 深色纸张")}
     <label><input id="system" type="checkbox" ${installed ? "checked" : ""}>右键菜单与文件缩略图</label>
     <button id="defaults" class="primary">设置默认应用</button>
-    <p>在 Windows 中为每种格式选择 GlassReader。关闭系统集成将注销此副本的关联。</p>`;
+    <p>在 Windows 中为每种格式选择 GlassReader。关闭系统集成将注销此副本的关联。</p><button id="showAbout">关于与更新</button>`;
+  $("showAbout").onclick = () => {
+    drawer();
+    $("about").showModal();
+  };
   pane.scrollTop = 0;
   $("dismiss").onclick = drawer;
   $("defaults").onclick = async () => {
@@ -160,6 +190,8 @@ async function drawer() {
   };
   $("reset").onclick = async () => {
     prefs = { ...defaults };
+    interfaceFont();
+    saveSession();
     persist();
     await look();
     typography();
@@ -194,9 +226,20 @@ async function drawer() {
           layoutText();
         }
       }
+      if (k === "uiFont") interfaceFont();
+      if (k === "restoreTabs") saveSession();
+      if (k === "autoUpdate" && prefs.autoUpdate) checkAutomatically();
       if (k === "invert") $("pdf").classList.toggle("invert", prefs.invert);
     };
   if (!fonts.length) fonts = await ask("fonts");
+  if (!$("uiFont")) return;
+  $("uiFont").replaceChildren(
+    new Option("系统默认（标题用黑体）", ""),
+    ...[...new Set(["Microsoft YaHei UI", "SimHei", "SimSun", "KaiTi", ...fonts])].map(
+      (f) => new Option(f, f),
+    ),
+  );
+  $("uiFont").value = prefs.uiFont;
   $("font").replaceChildren(
     ...[...new Set([prefs.font, "Microsoft YaHei UI", "SimSun", "KaiTi", "Georgia", ...fonts])].map(
       (f) => new Option(f, f),
@@ -210,15 +253,13 @@ function record(path, item) {
 function remember() {
   clearTimeout(progressTimer);
   if (!doc) return;
-  const { path, title, index, ratio, zoom, progress } = doc;
+  const { path, title } = doc;
+  const state = stateOfDoc();
+  if (activeTab) activeTab.state = state;
   return record(path, {
     ...shelf[path],
     title,
-    index,
-    ratio,
-    zoom,
-    progress,
-    continuous: is("pdf") && prefs.continuous,
+    ...state,
     time: Date.now(),
   });
 }
@@ -282,11 +323,20 @@ function renderShelf() {
   const list = items(section).filter((p) => (title(p) + filename(p)).toLowerCase().includes(q));
   let p = list[0],
     recent = shelf[p]?.time;
-  $("hero").hidden = !!q || section !== "all" || !p;
+  $("hero").hidden = !!q || section !== "all";
+  if (!p && !$("hero").hidden) {
+    $("hero").innerHTML =
+      '<div class="eyebrow row">' +
+      icon("library") +
+      ' 我的书架</div><h1>开始阅读</h1><p>拖入 PDF、EPUB 或 Markdown 文件</p><button id="startReading">打开文件 ' +
+      icon("arrow-right") +
+      "</button>";
+    $("startReading").onclick = pick;
+  }
   if (p) {
     $("hero").innerHTML =
-      `<div class="eyebrow row">${icon(recent ? "history" : "book-open")}${recent ? "继续阅读" : "精选试读"}</div>
-        <h1>${escapeText(title(p))}</h1><p>${kind(p).toUpperCase()}　·　${recent ? progress(p) : p === samples[0] ? "短篇小说　·　共 2 章" : "尚未阅读"}</p>
+      `<div class="eyebrow row">${icon(recent ? "history" : "book-open")}${recent ? "继续阅读" : "书架推荐"}</div>
+        <h1>${escapeText(title(p))}</h1><p>${kind(p).toUpperCase()}　·　${recent ? progress(p) : "尚未阅读"}</p>
         <button id="resume">${recent ? "继续阅读" : "开始阅读"}${icon("arrow-right")}</button>`;
     $("resume").onclick = () => openDoc(p);
   }
@@ -346,103 +396,20 @@ function renderShelf() {
   cards.forEach((c) => observer.observe(c));
   $("info").textContent = "拖入 PDF、EPUB 或 Markdown 文件即可阅读";
 }
-async function pick() {
-  const path = await ask("pick");
-  if (path) openDoc(path);
-}
-async function guard() {
-  if (saving) return false;
-  if (!doc?.dirty) return true;
-  const box = $("confirm");
-  box.querySelector("p").textContent = filename(doc.path);
-  box.returnValue = "cancel";
-  box.showModal();
-  await new Promise((ok) => (box.onclose = ok));
-  return box.returnValue === "discard" || (box.returnValue === "save" && (await save()));
-}
-async function leave(quit) {
-  if (closing || $("confirm").open || (!quit && busy)) return;
-  if (saving) {
-    toast("正在保存文稿，请稍候");
-    return;
-  }
-  if (!(await guard()) || closing) return;
-  if (quit) {
-    closing = true;
-    clearTimeout(saveTimer);
-    clearTimeout(progressTimer);
-    post("hide");
-    try {
-      await Promise.all([remember(), ask("preferences", { data: prefs })]);
-      post("quit");
-    } catch (e) {
-      closing = false;
-      post("restore", prefs);
-      toast("保存阅读状态失败，" + e.message);
-    }
-    return;
-  }
-  busy = true;
-  try {
-    await remember();
-    doc = null;
-    resetPages();
-    await ask("release");
-    for (const id of ["pdf", "chapter", "preview", "toc"]) $(id).replaceChildren();
-    $("editor").value = $("output").value = "";
-    renderShelf();
-  } finally {
-    busy = false;
-  }
-}
-async function openDoc(path) {
-  if (busy || closing || $("confirm").open || !(await guard())) return;
-  busy = true;
-  try {
-    await remember();
-    const meta = await ask("open", { path });
-    const old = shelf[path] || {};
-    if (meta.type === "md") meta.text = meta.text.replace(/\r\n?/g, "\n");
-    doc = {
-      ...meta,
-      path,
-      title: meta.title || stem(path),
-      index: clamp(old.index || 0, 0, (meta.count || 1) - 1),
-      zoom: old.zoom || 100,
-      ratio: meta.type === "pdf" && !!old.continuous !== prefs.continuous ? 0 : old.ratio || 0,
-      progress: old.progress || 0,
-    };
-    shelfEpoch++;
-    observer?.disconnect();
-    resetPages();
-    chapterSeq++;
-    pdf.replaceChildren();
-    epub.replaceChildren();
-    previewBox.replaceChildren();
-    editor.scrollTop = previewBox.scrollTop = 0;
-    $("home").hidden = $("search").hidden = true;
-    $("reader").hidden = false;
-    $("toc").hidden = $("recognition").hidden = true;
-    $("output").value = "";
-    for (const k of ["pdf", "md", "epub"]) $(k).hidden = !is(k);
-    $("editor").value = meta.text || "";
-    typography();
-    await refresh();
-    await remember();
-  } finally {
-    busy = false;
-  }
-}
 async function refresh() {
   toolbar();
   if (is("pdf")) await pdfPages();
   if (is("epub")) await chapter(doc.index, doc.ratio);
   if (is("md")) {
+    const current = doc;
+    const desired = doc.ratio;
     $("editor").hidden = !prefs.edit;
     preview();
     await frame();
+    if (doc !== current) return;
+    doc.ratio = desired;
     for (let el of [$("preview"), $("editor")])
-      el.scrollTop = doc.ratio * (el.scrollHeight - el.clientHeight);
+      el.scrollTop = desired * (el.scrollHeight - el.clientHeight);
     mdStatus();
   }
 }
@@ -451,17 +418,18 @@ const epub = $("chapter"),
   editor = $("editor"),
   previewBox = $("preview");
 function label() {
+  if (activeTab && activeTab.dirty !== !!doc.dirty) {
+    activeTab.dirty = !!doc.dirty;
+    renderTabs();
+  }
   let t = (doc.dirty ? "● " : "") + filename(doc.path);
   $("docName").textContent = t;
   $("docName").title = doc.path;
   post("title", { text: t + " — GlassReader" });
 }
 function toolbar() {
-  $("breadcrumbs").innerHTML =
-    button("back", "arrow-left", "返回书架", "书架") +
-    icon("chevron-right") +
-    '<span id="docName"></span>';
-  $("back").onclick = () => leave(false);
+  wheelMode();
+  $("breadcrumbs").innerHTML = icon("chevron-right") + '<span id="docName"></span>';
   label();
   let html = is("md")
     ? ""
@@ -495,7 +463,8 @@ function toolbar() {
     html +=
       button("continuous", "rows-3", "连续滚动", "连续", prefs.continuous) +
       button("invert", "contrast", "反转纸张", "", prefs.invert) +
-      button("ocr", "scan-text", "中英文文字识别", "OCR", !$("recognition").hidden);
+      button("ocr", "scan-text", "在页面上选择和复制中英文", "OCR", !!doc.ocr) +
+      button("notes", "notebook-pen", "学习笔记与批注", "笔记", !$("study").hidden);
   $("toolbar").innerHTML = html;
   $("less").onclick = () => zoom(-10);
   $("more").onclick = () => zoom(10);
@@ -552,10 +521,8 @@ function toolbar() {
       pdf.classList.toggle("invert", prefs.invert);
       toolbar();
     };
-    $("ocr").onclick = $("hideOcr").onclick = () => {
-      $("recognition").hidden = !$("recognition").hidden;
-      toolbar();
-    };
+    $("ocr").onclick = toggleOcr;
+    $("notes").onclick = $("hideStudy").onclick = toggleStudy;
   }
   status();
 }
@@ -603,9 +570,10 @@ function status() {
 function jump(i, fragment) {
   if (i < 0 || i >= doc.count) return;
   if (is("pdf")) {
+    clearFocus();
     doc.index = prefs.continuous && prefs.dual ? i - (i % 2) : i;
     doc.ratio = 0;
-    pdfPages().catch((e) => {
+    return pdfPages().catch((e) => {
       pdf.replaceChildren();
       toast(e.message);
     });
@@ -747,28 +715,26 @@ function resetPages() {
   pdfSeq++;
   clearTimeout(renderTimer);
   cancelAnimationFrame(rollFrame);
-  cancelScroll(pdf);
+
+  clearStudy();
   pdfCache.clear();
   for (const job of queue.splice(0)) job.resolve(null);
 }
-function cancelScroll(el) {
-  const job = scrolls.get(el);
-  if (job) cancelAnimationFrame(job.id);
-  scrolls.delete(el);
-}
+// A bounded full-page preview stays visible while high-resolution tiles arrive.
 function pageEdge() {
-  const physical = ((pdf.clientHeight - 36) * devicePixelRatio * doc.zoom) / 100;
-  return clamp(Math.ceil(physical / 256) * 256, 768, 4096);
+  return clamp(Math.ceil(((pdf.clientHeight - 36) * devicePixelRatio) / 256) * 256, 768, 1280);
 }
 function runPages() {
   while (rendering < 2 && queue.length) {
     const job = queue.shift();
-    if (doc !== job.book || !pdfCache.has(job.url)) {
+    if (doc !== job.book || !pdfCache.has(job.url) || (job.tile && !wanted.has(job.url))) {
+      pdfCache.delete(job.url);
       job.resolve(null);
       continue;
     }
     rendering++;
     const img = new Image();
+    img.dataset.edge = job.url.split("/").at(-1);
     img.alt = "第 " + (job.i + 1) + " 页";
     img.decoding = "async";
     img.src = job.url;
@@ -788,17 +754,18 @@ function runPages() {
   }
 }
 // Keep decoded neighbours, prioritising on-screen pages during fast navigation.
-function pageImage(i, priority = true) {
+function pageImage(i, priority = true, tile = "") {
   const edge = pageEdge(),
-    url = asset(doc, "page", i + "/" + edge);
+    url = tile ? asset(doc, "tile", i + "/" + tile) : asset(doc, "page", i + "/" + edge);
   let task = pdfCache.get(url);
   if (!task) {
-    task = new Promise((resolve) => queue.push({ book: doc, i, url, resolve }));
+    task = new Promise((resolve) => queue.push({ book: doc, i, url, tile, resolve }));
   }
   pdfCache.delete(url);
   pdfCache.set(url, task);
-  const limit = clamp(Math.floor(26000000 / (edge * edge)), 4, 12);
-  while (pdfCache.size > limit) pdfCache.delete(pdfCache.keys().next().value);
+  const entries = [...pdfCache.keys()].filter((key) => key.includes("/tile/") === !!tile);
+  const limit = tile ? 20 : 10;
+  while (entries.length > limit) pdfCache.delete(entries.shift());
   const idx = queue.findIndex((j) => j.url === url);
   if (priority && idx > 0) queue.unshift(...queue.splice(idx, 1));
   runPages();
@@ -807,47 +774,43 @@ function pageImage(i, priority = true) {
 function pdfSelection() {
   const indexes = [doc.index];
   if (prefs.dual && doc.index + 1 < doc.count) indexes.push(doc.index + 1);
-  $("output").value = "";
-  $("ocrPage").replaceChildren(...indexes.map((i) => new Option("第 " + (i + 1) + " 页", i)));
   status();
   outline();
   return indexes;
 }
-async function pdfPages(refine = false) {
+async function pdfPages() {
   if (!is("pdf")) return;
+  $("selectionBar").hidden = true;
   const request = ++pdfSeq,
     book = doc;
-  cancelScroll(pdf);
+
   cancelAnimationFrame(rollFrame);
   clearTimeout(renderTimer);
   pdf.classList.toggle("continuous", prefs.continuous);
   pdf.classList.toggle("invert", prefs.invert);
   if (prefs.continuous) {
-    if (!refine || !$("paperRoll")) {
-      if (prefs.dual) doc.index -= doc.index % 2;
-      pdfSelection();
-      const roll = document.createElement("div");
-      roll.id = "paperRoll";
-      pdf.replaceChildren(roll);
-    }
+    if (prefs.dual) doc.index -= doc.index % 2;
+    pdfSelection();
+    const roll = document.createElement("div");
+    roll.id = "paperRoll";
+    pdf.replaceChildren(roll);
     fitPdf();
     return;
   }
-  const indexes = refine ? [doc.index] : pdfSelection();
-  if (refine && prefs.dual && doc.index + 1 < doc.count) indexes.push(doc.index + 1);
+  const indexes = pdfSelection();
   const images = await Promise.all(indexes.map((i) => pageImage(i)));
   if (request !== pdfSeq || book !== doc) return;
   if (images.some((img) => !img)) {
-    if (!refine) pdf.replaceChildren();
+    pdf.replaceChildren();
     toast("页面渲染失败，请重试或降低缩放");
     return;
   }
   const spread = document.createElement("div");
   spread.id = "spread";
-  spread.append(...images);
+  spread.append(...images.map((img, j) => sheet(img, indexes[j])));
   pdf.replaceChildren(spread);
   fitPdf();
-  if (!refine && motion())
+  if (motion())
     spread.animate(
       [
         { translate: "0 5px", opacity: 0.82 },
@@ -876,7 +839,7 @@ function fitPdf() {
     rollStep = Math.max(80, Math.round((fitted * doc.zoom) / 100 / aspect)) + 16;
     roll.style.height = Math.ceil(doc.count / cols) * rollStep + 4 + "px";
     pdf.scrollTop = (Math.floor(doc.index / cols) + doc.ratio) * rollStep;
-    pdf.scrollLeft = Math.max(0, (pdf.scrollWidth - pdf.clientWidth) / 2);
+    pdf.scrollLeft = Math.max(0, (pdf.scrollWidth - pdf.clientWidth) * doc.pan);
     drawRows();
     return;
   }
@@ -887,18 +850,20 @@ function fitPdf() {
   let avail = (pdf.clientWidth - 44 - gap) / images.length,
     total = gap;
   for (let img of images) {
-    let ratio = img.naturalWidth / img.naturalHeight;
+    let ratio = +img.dataset.aspect;
     let width = Math.max(24, (Math.min(avail, (pdf.clientHeight - 38) * ratio) * doc.zoom) / 100);
     img.style.width = width + "px";
     total += width;
   }
   spread.style.width = total + "px";
-  pdf.scrollLeft = Math.max(0, (pdf.scrollWidth - pdf.clientWidth) / 2);
+  pdf.scrollLeft = Math.max(0, (pdf.scrollWidth - pdf.clientWidth) * doc.pan);
   pdf.scrollTop = (pdf.scrollHeight - pdf.clientHeight) * doc.ratio;
+  scheduleLayers();
 }
 function drawRows() {
   const roll = $("paperRoll");
   if (!roll || !is("pdf") || !prefs.continuous || !rollStep) return;
+  scheduleLayers();
   const cols = prefs.dual ? 2 : 1;
   const count = Math.ceil(doc.count / cols);
   const first = Math.floor(pdf.scrollTop / rollStep);
@@ -914,6 +879,10 @@ function drawRows() {
   }
   doc.ratio = pdf.scrollTop / rollStep - active;
   delayed();
+  // Keep the composited scrolling path free of redundant row writes.
+  const layout = [first, last, rollStep, pageEdge(), cols].join("/");
+  if (roll.dataset.layout === layout) return;
+  roll.dataset.layout = layout;
   for (const row of [...roll.children]) {
     const n = +row.dataset.n;
     if (n < first - 1 || n > last + 1) row.remove();
@@ -950,13 +919,16 @@ function drawRows() {
       pageImage(i, n === active).then((img) => {
         if (!slot.isConnected || slot.dataset.edge !== key) return;
         if (img) {
-          img.style.width = "";
-          slot.replaceChildren(img);
+          slot.replaceChildren(sheet(img, i));
+          scheduleLayers();
         } else {
           delete slot.dataset.edge;
           const retry = document.createElement("button");
           retry.textContent = "重试第 " + (i + 1) + " 页";
-          retry.onclick = drawRows;
+          retry.onclick = () => {
+            delete roll.dataset.layout;
+            drawRows();
+          };
           slot.replaceChildren(retry);
         }
       });
@@ -964,43 +936,20 @@ function drawRows() {
   }
 }
 pdf.onscroll = () => {
+  if (is("pdf") && pdf.scrollWidth > pdf.clientWidth)
+    doc.pan = pdf.scrollLeft / (pdf.scrollWidth - pdf.clientWidth);
+  $("selectionBar").hidden = true;
   if (!is("pdf")) return;
   if (prefs.continuous) {
     cancelAnimationFrame(rollFrame);
     rollFrame = requestAnimationFrame(drawRows);
   } else if ($("spread")) {
+    scheduleLayers();
     doc.ratio = pdf.scrollTop / Math.max(1, pdf.scrollHeight - pdf.clientHeight);
     delayed();
   }
 };
 
-$("scan").onclick = async () => {
-  let book = doc,
-    index = +$("ocrPage").value,
-    lang = $("language").value;
-  $("scan").disabled = true;
-  $("output").value = "识别中…";
-  try {
-    let text = await ask("ocr", { index, lang, token: book.token });
-    if (doc !== book || index !== +$("ocrPage").value) return;
-    if (lang === "zh")
-      text = text.replace(
-        /(?<=[\p{Script=Han}，。！？、；：“”]) +(?=[\p{Script=Han}，。！？、；：“”])/gu,
-        "",
-      );
-    $("output").value = text || "未识别到文字，请尝试切换语言。";
-  } catch (e) {
-    $("output").value = e.message;
-  } finally {
-    $("scan").disabled = false;
-  }
-};
-$("ocrPage").onchange = () => ($("output").value = "");
-$("copy").onclick = () => {
-  let el = $("output");
-  el.select();
-  toast(document.execCommand("copy") ? "已复制" : "请按 Ctrl+C 复制");
-};
 function zoom(delta) {
   if (!doc) return;
   const before = doc.zoom;
@@ -1011,7 +960,7 @@ function zoom(delta) {
   if (is("pdf")) {
     fitPdf();
     clearTimeout(renderTimer);
-    renderTimer = setTimeout(() => pdfPages(true), 160);
+    renderTimer = setTimeout(scheduleLayers, 240);
   }
   const el = is("pdf") ? $("spread") : is("md") ? previewBox : epub;
   if (el && motion() && before !== doc.zoom) {
@@ -1027,74 +976,59 @@ function zoom(delta) {
   }
   delayed();
 }
-// Use the display clock and a time-based curve. Preserve high resolution touchpad input.
-const scrolls = new WeakMap();
-function glide(el, event) {
-  if (!motion() || Math.abs(event.deltaY) < 28 || event.shiftKey || event.ctrlKey) return false;
-  const max = el.scrollHeight - el.clientHeight;
-  if (max < 1) return false;
-  event.preventDefault();
-  const old = scrolls.get(el);
-  if (old) cancelAnimationFrame(old.id);
-  const delta =
-    event.deltaY * (event.deltaMode === 1 ? 30 : event.deltaMode === 2 ? el.clientHeight : 1);
-  const from = el.scrollTop,
-    to = clamp((old?.to ?? from) + delta, 0, max);
-  const state = { to, start: performance.now() };
-  scrolls.set(el, state);
-  const tick = (now) => {
-    const t = clamp((now - state.start) / 195, 0, 1);
-    el.scrollTop = from + (to - from) * (1 - (1 - t) ** 3);
-    if (t < 1) state.id = requestAnimationFrame(tick);
-    else scrolls.delete(el);
-  };
-  state.id = requestAnimationFrame(tick);
-  return true;
-}
-for (const area of [$("shelf"), editor, previewBox]) {
-  area.addEventListener("wheel", (e) => glide(area, e), { passive: false });
-}
+// Native WebView2 scrolling. Only intercept at a page boundary or for Ctrl+wheel.
 let flipTime = 0,
   travel = 0;
-$("view").addEventListener(
-  "wheel",
-  (e) => {
-    if (!doc || !e.deltaY || e.defaultPrevented) return;
-    let d = Math.sign(e.deltaY);
-    if (e.ctrlKey) {
-      e.preventDefault();
-      zoom(d * -10);
-      return;
-    }
-    if (is("md")) return;
-    if (e.shiftKey && is("pdf")) return;
-    if (is("pdf") && prefs.continuous) {
-      glide(pdf, e);
-      return;
-    }
-    e.preventDefault();
-    if (
-      is("pdf") &&
-      (d > 0 ? pdf.scrollTop + pdf.clientHeight < pdf.scrollHeight - 2 : pdf.scrollTop > 2)
-    ) {
-      if (!glide(pdf, e)) pdf.scrollTop += e.deltaY * (e.deltaMode ? 32 : 1);
-      flipTime = performance.now();
-      return;
-    }
-    if (performance.now() - flipTime < (is("pdf") ? 105 : 170)) return;
-    travel += e.deltaY * (e.deltaMode ? 32 : 1);
-    if (Math.abs(travel) < 32) return;
-    travel = 0;
+let wheelPassive;
+function wheelMode(ctrl = false) {
+  const passive = !ctrl && (is("md") || (is("pdf") && prefs.continuous));
+  if (wheelPassive === passive) return;
+  wheelPassive = passive;
+  $("view").removeEventListener("wheel", onWheel);
+  $("view").addEventListener("wheel", onWheel, { passive });
+}
+for (const type of ["keydown", "keyup"])
+  window.addEventListener(type, (e) => {
+    if (e.key === "Control") wheelMode(e.ctrlKey);
+  });
+window.addEventListener("blur", () => wheelMode());
+function onWheel(e) {
+  if (!doc || !e.deltaY || e.defaultPrevented) return;
+  let d = Math.sign(e.deltaY);
+  if (e.ctrlKey) {
+    if (!wheelPassive) e.preventDefault();
+    zoom(d * -10);
+    return;
+  }
+  if (is("md")) return;
+  const text = e.target.closest(".reflowText");
+  if (
+    text &&
+    (d > 0 ? text.scrollTop + text.clientHeight < text.scrollHeight - 1 : text.scrollTop > 1)
+  )
+    return;
+  if (e.shiftKey && is("pdf")) return;
+  if (is("pdf") && prefs.continuous) return;
+  if (
+    is("pdf") &&
+    (d > 0 ? pdf.scrollTop + pdf.clientHeight < pdf.scrollHeight - 2 : pdf.scrollTop > 2)
+  ) {
     flipTime = performance.now();
-    if (
-      is("pdf") &&
-      ((doc.index === 0 && d < 0) || (d > 0 && doc.index + (prefs.dual ? 2 : 1) >= doc.count))
-    )
-      return bounce(d);
-    turn(d);
-  },
-  { passive: false },
-);
+    return;
+  }
+  e.preventDefault();
+  if (performance.now() - flipTime < (is("pdf") ? 105 : 170)) return;
+  travel += e.deltaY * (e.deltaMode ? 32 : 1);
+  if (Math.abs(travel) < 32) return;
+  travel = 0;
+  flipTime = performance.now();
+  if (
+    is("pdf") &&
+    ((doc.index === 0 && d < 0) || (d > 0 && doc.index + (prefs.dual ? 2 : 1) >= doc.count))
+  )
+    return bounce(d);
+  turn(d);
+}
 new ResizeObserver(() => {
   if (is("epub")) layoutText();
   if (is("pdf")) fitPdf();
@@ -1232,15 +1166,26 @@ for (let el of [editor, previewBox])
     delayed();
   };
 async function save(as = false) {
-  if (!is("md") || saving) return false;
+  if (!is("md") || saving || busy) return false;
   saving = true;
   try {
     let text = editor.value,
-      path = await ask("save", { as, text, name: filename(doc.path), token: doc.token });
+      path = await ask("save", {
+        as,
+        text,
+        name: filename(doc.path),
+        token: doc.token,
+        reserved: as ? tabs.filter((t) => t !== activeTab).map((t) => t.path) : [],
+      });
     if (!path) return false;
     const moved = doc.path !== path;
     doc.path = path;
-    if (moved) preview();
+    if (moved) {
+      activeTab.path = path;
+      renderTabs();
+      await saveSession();
+      preview();
+    }
     doc.title = stem(path);
     doc.text = text;
     doc.dirty = text !== editor.value;
@@ -1254,16 +1199,33 @@ async function save(as = false) {
   }
 }
 function shortcuts(e) {
-  if ($("confirm").open) return;
+  if (document.querySelector("dialog[open]")) return;
   const key = e.key.toLowerCase(),
     ctrl = e.ctrlKey;
-  if (ctrl && key === "o") pick();
+  if (cancelTabDrag && key === "escape") cancelTabDrag();
+  else if (ctrl && e.shiftKey && activeTab && ["pageup", "pagedown"].includes(key))
+    moveTab(activeTab, tabs.indexOf(activeTab) + (key === "pageup" ? -1 : 1));
+  else if (ctrl && e.shiftKey && key === "n" && activeTab) detachTab(activeTab);
+  else if (ctrl && key === "o") pick();
   else if (ctrl && key === "k" && !doc) $("query").focus();
   else if (ctrl && key === "s" && is("md")) save(e.shiftKey);
-  else if (ctrl && key === "w" && doc) leave(false);
+  else if (ctrl && key === "w" && doc) closeTab(activeTab);
+  else if (ctrl && key === "tab" && tabs.length) {
+    const i = tabs.indexOf(activeTab);
+    const tab =
+      tabs[
+        i < 0
+          ? e.shiftKey
+            ? tabs.length - 1
+            : 0
+          : (i + tabs.length + (e.shiftKey ? -1 : 1)) % tabs.length
+      ];
+    if (tab !== activeTab) openDoc(tab.path);
+  } else if (ctrl && key === "t") pick();
   else if (key === "escape") {
     if (!$("drawer").hidden) drawer();
-    else if (!$("recognition").hidden) $("hideOcr").click();
+    else if (!$("study").hidden) toggleStudy();
+    else if (doc?.ocr) toggleOcr();
     else if (doc) leave(false);
     else {
       $("query").value = "";
@@ -1321,18 +1283,81 @@ function bind() {
       renderShelf();
     };
 }
+function checkAutomatically() {
+  if (prefs.autoUpdate && !$("checkUpdates").disabled && !closing)
+    return $("checkUpdates").onclick();
+}
 async function init() {
   bind();
   const r = await ask("init");
+  $("version").textContent = "版本 " + r.version + " · Windows x64";
+  $("aboutBtn").onclick = () => $("about").showModal();
+  $("available").onclick = $("aboutBtn").onclick;
+  $("closeAbout").onclick = () => $("about").close();
+  $("homepage").onclick = () => ask("browse");
+  $("releases").onclick = () => ask("browse", { releases: true });
+  $("checkUpdates").onclick = async () => {
+    const button = $("checkUpdates"),
+      status = $("updateStatus");
+    button.disabled = true;
+    $("releases").hidden = true;
+    $("releases").textContent = "前往下载";
+    status.textContent = "正在检查 GitHub 发布版本…";
+    try {
+      const result = await Promise.race([
+        ask("updates"),
+        wait(12000).then(() => {
+          throw new Error("连接超时");
+        }),
+      ]);
+      status.textContent = result.newer
+        ? "发现新版本 " + result.latest + "，请在浏览器中下载安装包。"
+        : "已是最新版本。GitHub 当前发布版本为 " + result.latest + "。";
+      $("available").hidden = !result.newer;
+      $("available").textContent = "新版 " + result.latest;
+      $("releases").textContent = result.newer ? "前往下载" : "发行页";
+      $("releases").hidden = false;
+    } catch {
+      status.textContent = "暂时无法检查更新，请稍后重试或在浏览器中查看发布页。";
+      $("releases").hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  };
   samples = r.samples;
   installed = r.shell;
   Object.assign(prefs, r.prefs);
+  persisted = { ...prefs };
+  interfaceFont();
   for (const path of samples) shelf[path] = {};
   Object.assign(shelf, r.shelf);
   await look();
-  setTimeout(async () => engine(await ask("status")), 320);
+  window.addEventListener("focus", async () => {
+    post("focused");
+    engine(await ask("status"));
+    if (!doc && !busy && sessionReady) renderShelf();
+    if (is("pdf") && canSwitch() && !cancelMarkDrag) {
+      const book = doc;
+      const previous = book.marks;
+      const marks = await ask("marks", { token: doc.token });
+      if (
+        book === doc &&
+        previous === book.marks &&
+        canSwitch() &&
+        !cancelMarkDrag &&
+        JSON.stringify(marks) !== JSON.stringify(previous)
+      ) {
+        book.marks = marks;
+        if (!currentMark()) clearFocus();
+        repaint();
+        listMarks();
+      }
+    }
+  });
   setInterval(async () => engine(await ask("status")), 1800);
   renderShelf();
-  if (r.file) await openDoc(r.file);
+  post("painted");
+  if (!r.transfer) setTimeout(checkAutomatically, 850);
+  setInterval(checkAutomatically, 24 * 60 * 60 * 1000);
+  await restoreSession(r);
 }
-init();

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "GlassReader"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -14,7 +14,9 @@ dependencies = [
  "percent-encoding",
  "rf-glass",
  "rfd",
+ "semver",
  "serde_json",
+ "sha2",
  "tao",
  "tempfile",
  "webview2-com",
@@ -688,7 +690,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "folio-epub"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1800,9 +1802,10 @@ dependencies = [
 
 [[package]]
 name = "paper"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
+ "serde",
  "windows",
 ]
 
@@ -2075,7 +2078,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "reader-thumbnail"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "folio-epub",
  "image",
@@ -2106,8 +2109,8 @@ dependencies = [
 
 [[package]]
 name = "rf-glass"
-version = "1.3.1"
-source = "git+https://github.com/gelenmedya/rustyfiles?rev=ef1bb6a6e28c8a36db47745cf823df3bd2cbafc5#ef1bb6a6e28c8a36db47745cf823df3bd2cbafc5"
+version = "1.3.3"
+source = "git+https://github.com/gelenmedya/rustyfiles?rev=7adc4024de7b043319a4e6da4165a7ed79d182ca#7adc4024de7b043319a4e6da4165a7ed79d182ca"
 dependencies = [
  "crossbeam-channel",
  "log",

@@ -20,6 +20,13 @@ impl Resources {
     pub fn set(&self, token: u64, source: Option<Source>) {
         *self.0.write().unwrap() = source.map(|s| (token, s));
     }
+    pub fn words(&self, token: u64, index: u32, en: bool) -> Result<serde_json::Value> {
+        let Some((active, Source::Pdf(pdf))) = self.0.read().unwrap().clone() else {
+            bail!("PDF 已关闭")
+        };
+        ensure!(active == token, "文档已切换");
+        Ok(serde_json::to_value(pdf.words(index, en)?)?)
+    }
     fn load(&self, path: &str) -> Result<(&'static str, Vec<u8>)> {
         let mut parts = path.trim_start_matches('/').splitn(3, '/');
         let token = parts.next().context("文档")?.parse::<u64>()?;
@@ -31,6 +38,16 @@ impl Resources {
             ("page", Source::Pdf(pdf)) => {
                 let (n, edge) = arg.split_once('/').context("页码")?;
                 Ok(("image/png", pdf.png(n.parse()?, edge.parse()?)?))
+            }
+            ("tile", Source::Pdf(pdf)) => {
+                let parts = arg
+                    .split('/')
+                    .map(str::parse::<u32>)
+                    .collect::<Result<Vec<_>, _>>()?;
+                let [n, edge, grid, x, y] = parts[..] else {
+                    bail!("分块参数")
+                };
+                Ok(("image/png", pdf.tile(n, edge, [grid, x, y])?))
             }
             ("image", Source::Markdown(path)) => {
                 let raw = percent_encoding::percent_decode_str(arg).decode_utf8()?;
