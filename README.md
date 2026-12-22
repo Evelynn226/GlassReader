@@ -18,7 +18,7 @@
 </p>
 
 ![GlassReader 的深色玻璃书架，青色光线透过侧栏，四本示例文档排列在湖面插画下方](docs/images/glass.webp)
-
+> 目前Beta版本，后续持续优化渲染性能
 ## 快速开始
 
 1. 运行 Windows x64 安装包 `GlassReader-0.2.1-Setup-x64.exe`，在向导中选好盘符与安装目录。保留默认勾选的文件管理器集成即可查看封面。也可以完整解压便携包使用。若下载的是源码，请先[构建程序](#从源码构建)。
@@ -26,6 +26,7 @@
 3. 试读内置的《渡口与灯》，按 <kbd>Esc</kbd> 回到书架。下次打开时可以接着上次的位置读。
 
 推荐 **Windows 11 x64**，需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。要使用 OCR，请在 Windows 语言选项中安装简体中文或英语（美国）的光学字符识别组件。
+
 
 ## 调出封面里的玻璃效果
 
@@ -69,6 +70,7 @@
 - **右键菜单和缩略图**　选好长期存放程序的目录，在「阅读设置」中确认已开启「右键菜单与文件缩略图」。资源管理器可显示 PDF 首页、EPUB 内嵌封面和 Markdown 专用图标。Windows 11 的「用GlassReader打开」可能位于「显示更多选项」。
 - **默认应用**　点击「设置默认应用」，在 Windows 设置中分别确认 `.pdf`、`.epub`、`.md` 和 `.markdown` 的打开方式。
 - **迁移与卸载**　书架和偏好保存在 `%LOCALAPPDATA%\GlassReader`。安装版请通过 Windows「已安装的应用」卸载。移动或删除便携版前，请在原目录注销已启用的集成。详见[迁移与注销步骤](docs/guide.zh-CN.md#windows-集成)。
+> 资源管理器PDF、EPUB封面显示，需清除原始缩略图缓存数据。
 
 ## 项目初衷
 
