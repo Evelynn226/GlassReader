@@ -52,6 +52,11 @@ window.receive = (m) => {
   }
   $("drop").hidden = m.event !== "drag";
   if (m.event === "close") leave(true);
+  if (m.event === "closeError") {
+    closing = false;
+    document.body.inert = false;
+    toast("保存阅读状态失败，窗口已保留。" + m.error);
+  }
   if (m.event === "drag")
     $("drop").textContent = is("md") ? "松开以插入图片或打开文档" : "松开以打开文档";
   if (m.event === "drop" || m.event === "launch") queueDrop(m.paths);
@@ -83,6 +88,7 @@ const defaults = {
   dark: true,
   autoUpdate: true,
   restoreTabs: true,
+  rememberWindow: true,
   uiFont: "",
   glass: true,
   frost: 55,
@@ -128,10 +134,14 @@ async function look() {
   engine(await ask("look", prefs));
 }
 let persisted = {};
-async function writePreferences() {
+function preferenceState() {
   const data = { ...prefs };
   const patch = Object.fromEntries(Object.entries(data).filter(([key, v]) => persisted[key] !== v));
   for (const key of Object.keys(persisted)) if (!(key in data)) patch[key] = null;
+  return { data, patch };
+}
+async function writePreferences() {
+  const { data, patch } = preferenceState();
   await ask("preferences", { data, patch });
   persisted = data;
 }
@@ -173,7 +183,7 @@ async function drawer() {
     ${range("size", "字号", 13, 38) + range("lh", "行高", 1.1, 2.6, 0.05) + range("ls", "字间距", 0, 5, 0.1) + range("cols", "每屏栏数", 1, 3)}`;
   pane.innerHTML = `<div class="row"><h3>阅读设置</h3>${gap}${button("reset", "rotate-ccw", "恢复默认偏好")}${button("dismiss", "x", "关闭设置")}</div>
     ${is("epub") ? type + appearance : appearance + type}
-    <h4>启动</h4>${flag("restoreTabs", "恢复标签页和阅读位置")}${flag("autoUpdate", "自动检查更新")}
+    <h4>启动</h4>${flag("restoreTabs", "恢复标签页和阅读位置")}${flag("rememberWindow", "记住窗口大小和最大化状态")}${flag("autoUpdate", "自动检查更新")}
     <h4>交互与系统</h4>${flag("anim", "翻页与缩放动画")}${flag("invert", "PDF 深色纸张")}
     <label><input id="system" type="checkbox" ${installed ? "checked" : ""}>右键菜单与文件缩略图</label>
     <button id="defaults" class="primary">设置默认应用</button>
@@ -250,20 +260,21 @@ function record(path, item) {
   shelf[path] = item;
   return ask("shelf", { path, data: item });
 }
-function remember() {
-  clearTimeout(progressTimer);
-  if (!doc) return;
+function readingPosition() {
+  if (!doc) return null;
   const { path, title } = doc;
   const state = stateOfDoc();
   if (activeTab) activeTab.state = state;
-  return record(path, {
-    ...shelf[path],
-    title,
-    ...state,
-    time: Date.now(),
-  });
+  return { path, data: { ...shelf[path], title, ...state, time: Date.now() } };
+}
+function remember() {
+  clearTimeout(progressTimer);
+  if (!doc || closing) return;
+  const { path, data } = readingPosition();
+  return record(path, data);
 }
 function delayed() {
+  if (closing) return;
   clearTimeout(progressTimer);
   progressTimer = setTimeout(remember, 450);
 }
@@ -765,7 +776,15 @@ function pageImage(i, priority = true, tile = "") {
   pdfCache.set(url, task);
   const entries = [...pdfCache.keys()].filter((key) => key.includes("/tile/") === !!tile);
   const limit = tile ? 20 : 10;
-  while (entries.length > limit) pdfCache.delete(entries.shift());
+  // A large 4K/dual-page viewport can need more than 20 simultaneous
+  // tiles. Never evict an on-screen tile while its decode is still queued.
+  let excess = entries.length - limit;
+  for (const key of entries) {
+    if (excess <= 0) break;
+    if (tile && wanted.has(key)) continue;
+    pdfCache.delete(key);
+    excess--;
+  }
   const idx = queue.findIndex((j) => j.url === url);
   if (priority && idx > 0) queue.unshift(...queue.splice(idx, 1));
   runPages();
@@ -1290,6 +1309,7 @@ function checkAutomatically() {
 async function init() {
   bind();
   const r = await ask("init");
+
   $("version").textContent = "版本 " + r.version + " · Windows x64";
   $("aboutBtn").onclick = () => $("about").showModal();
   $("available").onclick = $("aboutBtn").onclick;

@@ -4,7 +4,6 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod bitmap;
-mod pdf;
 mod stream;
 
 use std::cell::RefCell;
@@ -446,7 +445,7 @@ fn extract(stream: &IStream, cx: u32) -> Option<Result<bitmap::Bitmap, HRESULT>>
     let n = input.read(&mut sig).ok()?;
     input.rewind().ok()?;
     if !sig.starts_with(b"PK") && sig[..n].windows(5).any(|w| w == b"%PDF-") {
-        if let Some(image) = pdf::render(&mut input, cx) {
+        if let Some(image) = paper::cover_bgra(&mut input, cx) {
             return Some(bitmap::from_bgra(image));
         }
         // Small-file fallback when the optional native decoder is unavailable.

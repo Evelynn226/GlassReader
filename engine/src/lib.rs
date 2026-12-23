@@ -1,5 +1,8 @@
 //! PDF and local OCR. All WinRT blocking waits run on an MTA worker.
+mod pdfium;
+mod scan;
 use anyhow::{Context, Result, ensure};
+pub use pdfium::cover_bgra;
 use std::path::Path;
 use windows::{
     Data::Pdf::{PdfDocument, PdfPageRenderOptions},
@@ -36,15 +39,17 @@ pub struct Word {
     pub bounds: [f64; 4],
 }
 
-pub struct Pdf(PdfDocument);
+pub struct Pdf(PdfDocument, Option<scan::Scans>);
 impl Pdf {
     pub fn open(path: &Path) -> Result<Self> {
         let path = std::path::absolute(path)?;
+        let scans = scan::Scans::open(&path);
         let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))?.join()?;
         Ok(Self(
             PdfDocument::LoadFromFileAsync(&file)?
                 .join()
                 .context("PDF 打开失败，请确认文件完整且未加密")?,
+            scans,
         ))
     }
     pub fn count(&self) -> Result<u32> {
@@ -73,14 +78,14 @@ impl Pdf {
                 && size.Height.is_finite(),
             "页面尺寸无效"
         );
-        let edge = edge.clamp(32, if tile.is_some() { 8192 } else { 4096 });
+        let edge = edge.clamp(32, if tile.is_some() { 16384 } else { 4096 });
         let scale = edge as f32 / size.Width.max(size.Height);
         let w = ((size.Width * scale).round() as u32).max(1);
         let h = ((size.Height * scale).round() as u32).max(1);
         let opts = PdfPageRenderOptions::new()?;
         if let Some([grid, x, y]) = tile {
             ensure!(
-                matches!(grid, 2 | 4 | 8) && x < grid && y < grid && edge <= grid * 1024,
+                matches!(grid, 2 | 4 | 8 | 16) && x < grid && y < grid && edge <= grid * 1024,
                 "分块坐标无效"
             );
             let div = grid as f32;
@@ -107,6 +112,31 @@ impl Pdf {
     }
     pub fn tile(&self, index: u32, edge: u32, coords: [u32; 3]) -> Result<Vec<u8>> {
         Self::bytes(self.render(index, edge, Some(coords))?)
+    }
+    /// Physical output pixels for PDFium, separately calibrated DIPs for WinRT.
+    pub fn detail(
+        &self,
+        index: u32,
+        edge: u32,
+        windows_edge: u32,
+        coords: [u32; 3],
+    ) -> Result<Vec<u8>> {
+        let [grid, x, y] = coords;
+        ensure!(
+            index < self.count()?
+                && matches!(grid, 2 | 4 | 8 | 16)
+                && x < grid
+                && y < grid
+                && (1..=grid * 1024).contains(&edge)
+                && (1..=grid * 1024).contains(&windows_edge),
+            "分块参数无效"
+        );
+        if let Some(scans) = &self.1
+            && let Some(tile) = scans.tile(index, edge, coords)
+        {
+            return Ok(tile);
+        }
+        self.tile(index, windows_edge, coords)
     }
     fn bytes(buf: InMemoryRandomAccessStream) -> Result<Vec<u8>> {
         let n = u32::try_from(buf.Size()?)?;
@@ -166,7 +196,7 @@ pub fn cover(bytes: Vec<u8>, edge: u32) -> Result<Vec<u8>> {
         writer.StoreAsync()?.join()?;
         writer.DetachStream()?;
         stream.Seek(0)?;
-        let doc = Pdf(PdfDocument::LoadFromStreamAsync(&stream)?.join()?);
+        let doc = Pdf(PdfDocument::LoadFromStreamAsync(&stream)?.join()?, None);
         doc.png(0, edge.min(1024))
     })
     .join()

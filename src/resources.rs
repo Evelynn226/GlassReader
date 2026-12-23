@@ -44,10 +44,13 @@ impl Resources {
                     .split('/')
                     .map(str::parse::<u32>)
                     .collect::<Result<Vec<_>, _>>()?;
-                let [n, edge, grid, x, y] = parts[..] else {
+                let [n, edge, windows_edge, grid, x, y] = parts[..] else {
                     bail!("分块参数")
                 };
-                Ok(("image/png", pdf.tile(n, edge, [grid, x, y])?))
+                Ok((
+                    "image/png",
+                    pdf.detail(n, edge, windows_edge, [grid, x, y])?,
+                ))
             }
             ("image", Source::Markdown(path)) => {
                 let raw = percent_encoding::percent_decode_str(arg).decode_utf8()?;

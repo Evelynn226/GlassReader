@@ -9,6 +9,7 @@ mod library;
 mod resources;
 mod shell;
 mod update;
+mod window_state;
 use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -29,7 +30,7 @@ use wry::{DragDropEvent, NewWindowResponse, WebContext, WebViewBuilder, WebViewB
 enum Msg {
     Reveal,
     #[cfg(not(feature = "qa"))]
-    Launch(Vec<std::path::PathBuf>),
+    Launch(Vec<std::path::PathBuf>, PathBuf),
     Call(Value),
     Send(Value),
 }
@@ -83,7 +84,13 @@ fn run() -> Result<()> {
         return Ok(());
     };
     #[cfg(feature = "qa")]
-    let files = Vec::<std::path::PathBuf>::new();
+    let files = if arg == "--scan-qa" || arg == "--exit-qa" || arg == "--load-qa" {
+        vec![std::path::absolute(
+            env::args_os().nth(2).context("缺少测试 PDF")?,
+        )?]
+    } else {
+        Vec::<PathBuf>::new()
+    };
     #[cfg(feature = "qa")]
     let samples = library::samples(&dir)?;
     #[cfg(not(feature = "qa"))]
@@ -112,8 +119,17 @@ fn run() -> Result<()> {
         let mut state = library::Library::default();
         for (id, msg) in state_rx {
             if let Msg::Call(v) = msg {
-                let result = state.work(&profile, &v);
-                let _ = storage.send_event((id, Msg::Send(reply(&v, result))));
+                let response = if v["op"] == "finish" {
+                    match state.finish(&profile, v) {
+                        Ok(()) => Msg::Call(json!({"op":"quit"})),
+                        Err(err) => {
+                            Msg::Call(json!({"op":"finishFailed","error":format!("{err:#}")}))
+                        }
+                    }
+                } else {
+                    Msg::Send(reply(&v, state.work(&profile, &v)))
+                };
+                let _ = storage.send_event((id, response));
             }
         }
     });
@@ -123,12 +139,13 @@ fn run() -> Result<()> {
         #[cfg(feature = "qa")]
         report,
         #[cfg(feature = "qa")]
-        restore: arg == "--session-read",
+        mode: arg.to_string_lossy().into_owned(),
     };
     let (mut active, first) = runtime.create(&events, initial)?;
     let mut windows = HashMap::from([(active, first)]);
     let mut pending = HashMap::<WindowId, (WindowId, Value)>::new();
     let mut sessions = std::collections::BTreeMap::new();
+    let mut finishing = std::collections::HashSet::new();
     #[cfg(not(feature = "qa"))]
     let mut launch = Some((instance, active));
     events.run(move |event, target, flow| {
@@ -136,8 +153,19 @@ fn run() -> Result<()> {
         let (id, event) = match event {
             Event::UserEvent((from, msg)) => {
                 #[cfg(not(feature = "qa"))]
-                if let Msg::Launch(_) = msg {
-                    return windows.get_mut(&active).unwrap()(Event::UserEvent(msg), flow);
+                if let Msg::Launch(_, ref request) = msg {
+                    // The new launcher retains the request until a live reader
+                    // actually accepts it. A dying instance cannot consume it.
+                    if finishing.contains(&active) {
+                        let Some(&other) = windows.keys().find(|w| !finishing.contains(*w)) else {
+                            return;
+                        };
+                        active = other;
+                    }
+                    if fs::remove_file(request).is_ok() {
+                        windows.get_mut(&active).unwrap()(Event::UserEvent(msg), flow);
+                    }
+                    return;
                 }
                 (from, Event::UserEvent(msg))
             }
@@ -166,8 +194,10 @@ fn run() -> Result<()> {
                     let (primary, initial_id) = launch.take().unwrap();
                     let proxy = runtime.proxy.clone();
                     thread::spawn(move || {
-                        primary.listen(|paths| {
-                            proxy.send_event((initial_id, Msg::Launch(paths))).is_ok()
+                        primary.listen(|paths, request| {
+                            proxy
+                                .send_event((initial_id, Msg::Launch(paths, request)))
+                                .is_ok()
                         })
                     });
                 }
@@ -219,6 +249,39 @@ fn run() -> Result<()> {
                     }
                     return;
                 }
+                "finish" => {
+                    if !finishing.insert(id) {
+                        return;
+                    }
+                    sessions.insert(id, v["session"].take());
+                    v["session"] = merged_session(sessions.values(), &sessions[&id]);
+                    if state_tx.send((id, Msg::Call(v))).is_err() {
+                        let _ = runtime.proxy.send_event((
+                            id,
+                            Msg::Call(json!({"op":"finishFailed","error":"状态保存线程已退出"})),
+                        ));
+                    }
+                    return;
+                }
+                "finishFailed" => {
+                    finishing.remove(&id);
+                    let error = json!({"event":"closeError","error":v["error"]});
+                    windows.get_mut(&id).unwrap()(Event::UserEvent(Msg::Send(error)), flow);
+                    return;
+                }
+                "quit" if windows.len() == 1 => {
+                    // Last window only, after all user decisions and file writes.
+                    // WebView2/COM or driver teardown must not strand the profile lock.
+                    thread::spawn(|| {
+                        thread::sleep(std::time::Duration::from_secs(5));
+                        unsafe {
+                            use windows_sys::Win32::System::Threading::{
+                                GetCurrentProcess, TerminateProcess,
+                            };
+                            TerminateProcess(GetCurrentProcess(), 0);
+                        }
+                    });
+                }
                 "session" | "preferences" | "shelf" => {
                     if v["op"] == "shelf" {
                         for &other in windows.keys().filter(|&&w| w != id) {
@@ -241,6 +304,7 @@ fn run() -> Result<()> {
             }
             windows.get_mut(&id).unwrap()(Event::UserEvent(Msg::Call(v)), flow);
             if *flow == ControlFlow::Exit {
+                finishing.remove(&id);
                 windows.remove(&id);
                 sessions.remove(&id);
                 if let Some((parent, req)) = pending.remove(&id) {
@@ -287,7 +351,7 @@ struct Runtime {
     #[cfg(feature = "qa")]
     report: PathBuf,
     #[cfg(feature = "qa")]
-    restore: bool,
+    mode: String,
 }
 impl Runtime {
     fn create(
@@ -300,7 +364,11 @@ impl Runtime {
         #[cfg(feature = "qa")]
         let report = self.report.clone();
         #[cfg(feature = "qa")]
-        let restore = self.restore;
+        let mode = self.mode.clone();
+        let saved = initial["prefs"]
+            .as_object_mut()
+            .and_then(|p| p.remove("windowSize"));
+        let restore = !detached && initial["prefs"]["rememberWindow"] != false;
         let win = WindowBuilder::new()
             .with_visible(false)
             .with_title("GlassReader")
@@ -310,20 +378,9 @@ impl Runtime {
             .with_drag_and_drop(true)
             .with_window_icon(Icon::from_resource(1, None).ok())
             .with_inner_size(LogicalSize::new(1160., 764.))
-            .with_min_inner_size(LogicalSize::new(780., 540.))
+            .with_min_inner_size(window_state::MIN)
             .build(events)?;
-        if let Some(m) = win.current_monitor() {
-            let sz = m.size();
-            let pos = m.position();
-            let sc = m.scale_factor();
-            let w = (sz.width as f64 / sc - 36.).clamp(780., 1160.);
-            let h = (sz.height as f64 / sc - 94.).clamp(540., 764.);
-            win.set_inner_size(LogicalSize::new(w, h));
-            win.set_outer_position(tao::dpi::PhysicalPosition::new(
-                pos.x + (sz.width as i32 - (w * sc) as i32) / 2,
-                pos.y + ((sz.height as i32 - (h * sc) as i32) / 2 - 18).max(0),
-            ));
-        }
+        let maximize = window_state::place(&win, saved.filter(|_| restore).as_ref());
         if detached {
             // Place the new window near the drop, constrained to the destination monitor.
             let mut pt = windows_sys::Win32::Foundation::POINT::default();
@@ -354,9 +411,15 @@ impl Runtime {
         let sender = Sender(id, self.proxy.clone());
         let hwnd = win.hwnd();
         // Warm up the renderer concurrently with WebView2 creation.
-        let mut cloaked = initial["prefs"]["glass"] != false && glass::opening(hwnd, true);
+        let mut cloaked =
+            (initial["prefs"]["glass"] != false || maximize) && glass::opening(hwnd, true);
         if cloaked {
             win.set_visible(true);
+            // Windows commits the restore rectangle on first show. Maximize
+            // afterwards, while DWM still hides the startup frame.
+            if maximize {
+                win.set_maximized(true);
+            }
         }
         glass::look(hwnd, &initial["prefs"]);
         let ipc = sender.clone();
@@ -417,7 +480,10 @@ impl Runtime {
                 true
             })
             .with_ipc_handler(move |r| {
-                if let Ok(v) = serde_json::from_str(r.body()) {
+                if let Ok(mut v) = serde_json::from_str::<Value>(r.body()) {
+                    if v["op"] == "finish" {
+                        v["preferences"]["windowSize"] = window_state::capture(hwnd);
+                    }
                     let _ = ipc.send_event(Msg::Call(v));
                 }
             })
@@ -468,7 +534,6 @@ impl Runtime {
         });
         let background = sender;
         let mut minimized = false;
-        let mut closing = false;
         Ok((
             id,
             Box::new(move |event, flow| {
@@ -479,23 +544,19 @@ impl Runtime {
                 };
                 let mut v = match event {
                     #[cfg(not(feature = "qa"))]
-                    Event::UserEvent(Msg::Launch(paths)) => {
-                        if !closing {
-                            win.set_minimized(false);
-                            win.set_focus();
-                            rf_glass::shown(hwnd);
-                            send(json!({"event":"launch","paths":paths}));
-                        }
+                    Event::UserEvent(Msg::Launch(paths, _)) => {
+                        win.set_minimized(false);
+                        win.set_focus();
+                        rf_glass::shown(hwnd);
+                        send(json!({"event":"launch","paths":paths}));
                         return;
                     }
                     Event::UserEvent(Msg::Reveal) => {
                         if cloaked {
                             glass::opening(hwnd, false);
                             cloaked = false;
-                            if !closing {
-                                win.set_focus();
-                                rf_glass::shown(hwnd);
-                            }
+                            win.set_focus();
+                            rf_glass::shown(hwnd);
                         }
                         return;
                     }
@@ -510,9 +571,7 @@ impl Runtime {
                         event: WindowEvent::Focused(true),
                         ..
                     } => {
-                        if !closing {
-                            rf_glass::shown(hwnd);
-                        }
+                        rf_glass::shown(hwnd);
                         return;
                     }
                     Event::WindowEvent {
@@ -520,7 +579,7 @@ impl Runtime {
                         ..
                     } => {
                         let now = size.width == 0 || size.height == 0 || win.is_minimized();
-                        if minimized && !now && !closing {
+                        if minimized && !now {
                             rf_glass::shown(hwnd);
                         }
                         minimized = now;
@@ -569,6 +628,15 @@ impl Runtime {
                         ));
                         return;
                     }
+                    "revealFile" => {
+                        let proxy = background.clone();
+                        thread::spawn(move || {
+                            let result = shell::reveal_file(std::path::Path::new(s(&v, "path")))
+                                .map(|_| Value::Null);
+                            let _ = proxy.send_event(Msg::Send(reply(&v, result)));
+                        });
+                        return;
+                    }
                     "updates" => {
                         let proxy = background.clone();
                         thread::spawn(move || {
@@ -585,17 +653,33 @@ impl Runtime {
                         return;
                     }
                     "init" => {
-                        win.set_visible(true);
+                        if !cloaked {
+                            win.set_visible(true);
+                            if maximize {
+                                win.set_maximized(true);
+                            }
+                        }
                         rf_glass::shown(hwnd);
                         #[cfg(feature = "qa")]
                         if detached {
                             let _ = web.evaluate_script(include_str!("../tools/detach-qa.js"));
                         } else {
-                            let _ = web.evaluate_script(if restore {
-                                include_str!("../tools/restore-qa.js")
-                            } else {
-                                include_str!("../tools/qa.js")
-                            });
+                            let scan_script;
+                            let _ = web.evaluate_script(
+                                if matches!(mode.as_str(), "--scan-qa" | "--exit-qa" | "--load-qa")
+                                {
+                                    scan_script = format!(
+                                        "window.qaMode={};{}",
+                                        json!(mode),
+                                        include_str!("../tools/scan-qa.js")
+                                    );
+                                    &scan_script
+                                } else if mode == "--session-read" {
+                                    include_str!("../tools/restore-qa.js")
+                                } else {
+                                    include_str!("../tools/qa.js")
+                                },
+                            );
                         }
                         initial.take()
                     }
@@ -658,8 +742,7 @@ impl Runtime {
                         send(reply(&v, associations::choose().map(|_| Value::Null)));
                         return;
                     }
-                    "hide" => {
-                        closing = true;
+                    "quit" => {
                         #[cfg(feature = "qa")]
                         let hide_time = std::time::Instant::now();
                         win.set_visible(false);
@@ -674,19 +757,6 @@ impl Runtime {
                             let _ = fs::write(report.join("close.json"), data.to_string());
                         }
                         rf_glass::detach(hwnd);
-                        return;
-                    }
-                    "restore" => {
-                        closing = false;
-                        win.set_visible(true);
-                        glass::look(hwnd, &v);
-                        return;
-                    }
-                    "quit" => {
-                        if !closing {
-                            win.set_visible(false);
-                            rf_glass::detach(hwnd);
-                        }
                         *flow = ControlFlow::Exit;
                         return;
                     }

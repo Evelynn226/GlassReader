@@ -1,4 +1,4 @@
-GlassReader 0.3.0
+GlassReader 0.3.1
 RustyFiles rf-glass 1.3.3, MIT, https://github.com/gelenmedya/rustyfiles
 Revision 7adc4024de7b043319a4e6da4165a7ed79d182ca. See rf-glass.txt.
 Lucide Static 1.94.0, https://lucide.dev/ (lucide-static.txt)

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "GlassReader"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -690,7 +690,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "folio-epub"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1802,9 +1802,11 @@ dependencies = [
 
 [[package]]
 name = "paper"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
+ "image",
+ "libloading 0.9.1",
  "serde",
  "windows",
 ]
@@ -2078,7 +2080,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "reader-thumbnail"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "folio-epub",
  "image",

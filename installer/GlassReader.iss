@@ -1,4 +1,4 @@
-﻿#define Version "0.3.0"
+﻿#define Version "0.3.1"
 #define Payload "..\dist\GlassReader-" + Version + "-windows-x64\"
 
 [Setup]

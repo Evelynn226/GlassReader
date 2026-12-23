@@ -8,7 +8,7 @@ parser.add_argument("--no-portable",action="store_true",help="Only bundle source
 args=parser.parse_args()
 root=Path(__file__).resolve().parent.parent
 dist=root/'dist'
-name='GlassReader-0.3.0-windows-x64'
+name='GlassReader-0.3.1-windows-x64'
 folder=dist/name
 folder.mkdir(parents=True,exist_ok=True)
 
@@ -50,10 +50,10 @@ app=None if args.no_portable else bundle(name,folder,files)
 src=[root/n for n in ['Cargo.toml','Cargo.lock','README.md','build.rs','Register.cmd','Unregister.cmd','.gitignore']]
 for n in ['src','ui','engine','epub-core','thumbnail','notices','tools','assets','tests','docs','installer','vendor']:
     src+=tree(root/n)
-source=bundle('GlassReader-0.3.0-source',root,src)
+source=bundle('GlassReader-0.3.1-source',root,src)
 artifacts = [source] if app is None else [app,source,*files[:3]]
 if args.iscc:
     subprocess.run([args.iscc,root/'installer/GlassReader.iss'],check=True)
-    artifacts.append(dist/'GlassReader-0.3.0-Setup-x64.exe')
+    artifacts.append(dist/'GlassReader-0.3.1-Setup-x64.exe')
 (dist/'SHA256SUMS.txt').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.relative_to(dist).as_posix()+'\n' for p in artifacts),encoding='utf-8')
 

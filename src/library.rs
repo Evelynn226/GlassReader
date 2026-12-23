@@ -171,6 +171,24 @@ impl Library {
             self.suspended.insert(self.token, old);
         }
     }
+    pub fn finish(&mut self, dir: &Path, mut v: Value) -> Result<()> {
+        for (key, op) in [
+            ("position", "shelf"),
+            ("preferences", "preferences"),
+            ("session", "session"),
+        ] {
+            if key == "position" && v[key].is_null() {
+                continue;
+            }
+            let mut request = v[key].take();
+            if op == "session" {
+                request = json!({"data":request});
+            }
+            request["op"] = json!(op);
+            self.work(dir, &request)?;
+        }
+        Ok(())
+    }
     pub fn work(&mut self, dir: &Path, v: &Value) -> Result<Value> {
         let p = Path::new(s(v, "path"));
         let index = v["index"].as_u64().unwrap_or_default() as u32;
@@ -198,6 +216,15 @@ impl Library {
                         }
                     } else {
                         data = v["data"].clone();
+                    }
+                    // The last window to close supplies the size. Respect the
+                    // merged preference even if it was changed in another window.
+                    if let Some(all) = data.as_object_mut() {
+                        if all.get("rememberWindow") == Some(&Value::Bool(false)) {
+                            all.remove("windowSize");
+                        } else if v["windowSize"].is_object() {
+                            all.insert("windowSize".into(), v["windowSize"].clone());
+                        }
                     }
                     atomic(&file, &serde_json::to_vec(&data)?)?;
                 } else {
@@ -339,8 +366,16 @@ fn lock(dir: &Path) -> Result<File> {
         .truncate(false)
         .write(true)
         .open(dir.join("shelf.lock"))?;
-    f.lock()?;
-    Ok(f)
+    let start = std::time::Instant::now();
+    loop {
+        match f.try_lock() {
+            Ok(()) => return Ok(f),
+            Err(std::fs::TryLockError::WouldBlock) if start.elapsed().as_secs() < 3 => {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            Err(e) => return Err(anyhow::anyhow!("书架暂时被占用，稍后再试 ({e})")),
+        }
+    }
 }
 
 // Merge each edit under a lock so two reader windows do not replace one another's notes.
@@ -388,6 +423,55 @@ fn marks(dir: &Path, path: &Path, v: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn window_memory_defaults_on_and_respects_changes_in_other_windows() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("preferences.json");
+        let mut worker = Library::default();
+        let size = json!({"width":920,"height":650,"maximized":true});
+        let close = json!({
+            "preferences":{"data":{},"patch":{},"windowSize":size},
+            "session":{"paths":[]}
+        });
+        worker.finish(dir.path(), close.clone())?;
+        assert_eq!(read(&file)["windowSize"], size);
+        worker.work(
+            dir.path(),
+            &json!({"op":"preferences","patch":{"rememberWindow":false}}),
+        )?;
+        worker.finish(dir.path(), close)?;
+        assert_eq!(read(&file), json!({"rememberWindow":false}));
+        Ok(())
+    }
+
+    #[test]
+    fn close_snapshot_preserves_other_windows_and_reports_storage_errors() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut worker = Library::default();
+        let v = json!({
+            "position":{"path":"book.pdf","data":{"zoom":400}},
+            "preferences":{"data":{"dark":false},"patch":{"dark":false}},
+            "session":{"active":"book.pdf","paths":["notes.md","book.pdf"]}
+        });
+        fs::write(
+            dir.path().join("preferences.json"),
+            br#"{"dark":true,"autoUpdate":true}"#,
+        )?;
+        worker.finish(dir.path(), v.clone())?;
+        assert_eq!(
+            read(&dir.path().join("preferences.json")),
+            json!({"dark":false,"autoUpdate":true})
+        );
+        assert_eq!(read(&dir.path().join("session.json")), v["session"]);
+        assert_eq!(
+            read(&dir.path().join("shelf.json"))["book.pdf"]["zoom"],
+            400
+        );
+        let blocked = tempfile::tempdir()?;
+        fs::create_dir(blocked.path().join("session.json"))?;
+        assert!(worker.finish(blocked.path(), v).is_err());
+        Ok(())
+    }
     #[test]
     fn annotations_survive_reopen_and_merge() -> Result<()> {
         let dir = tempfile::tempdir()?;

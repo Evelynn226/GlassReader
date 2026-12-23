@@ -1,6 +1,7 @@
 // Only the active tab renders. Keep draft text in memory; never write it to the session file.
 const tabs = [];
 let activeTab = null,
+  openingTab = null,
   quitting = false,
   sessionReady = false;
 const pathKey = (p) => p.replaceAll("/", "\\").toLowerCase();
@@ -55,7 +56,7 @@ function sessionData(active = activeTab) {
     : { paths: [], active: null };
 }
 function saveSession(active = activeTab) {
-  if (!sessionReady || quitting) return;
+  if (!sessionReady || quitting || closing) return;
   return ask("session", { data: sessionData(active) });
 }
 function stateOfDoc() {
@@ -94,6 +95,7 @@ async function openDoc(path, internal = false) {
   if (!canSwitch() || (quitting && !internal)) return false;
   busy = true;
   const tab = tabFor(path);
+  openingTab = tab;
   if (tab) path = tab.path;
   try {
     stash();
@@ -150,6 +152,7 @@ async function openDoc(path, internal = false) {
     await Promise.all([remember(), saveSession()]);
     return true;
   } finally {
+    openingTab = null;
     editor.readOnly = false;
     busy = false;
   }
@@ -206,20 +209,32 @@ async function closeTab(tab) {
     await saveSession();
   }
 }
+let pendingClose;
 async function leave(quit) {
   if (!quit) return showHome();
+  clearTimeout(pendingClose);
   if (quitting || closing || $("confirm").open) return;
+  cancelTabDrag?.();
+  cancelMarkDrag?.();
   if ($("about").open) $("about").close();
   if ($("annotation").open) {
     $("noteBody").focus();
     return;
   }
-  if (transferring || busy || saving || markSaving) {
-    toast("正在处理文档，请稍候再关闭");
+  // Never discard a close request during a save or a transfer. A clean PDF
+  // may close immediately even if its first preview has not decoded yet.
+  if (
+    !sessionReady ||
+    transferring ||
+    saving ||
+    markSaving ||
+    (busy && tabs.some((t) => t.dirty))
+  ) {
+    pendingClose = setTimeout(() => leave(true), 80);
     return;
   }
   quitting = true;
-  const original = activeTab;
+  const original = openingTab || activeTab;
   try {
     for (const tab of tabs.filter((t) => t.dirty)) {
       if (activeTab !== tab && !(await openDoc(tab.path, true))) return;
@@ -228,15 +243,14 @@ async function leave(quit) {
     closing = true;
     clearTimeout(saveTimer);
     clearTimeout(progressTimer);
-    post("hide");
-    await Promise.all([
-      remember(),
-      writePreferences(),
-      ask("session", { data: sessionData(original) }),
-    ]);
-    post("quit");
+    // One native request owns the final write and teardown. Hiding a WebView
+    // before awaiting JS callbacks can suspend it indefinitely.
+    const position = busy ? null : readingPosition();
+    const session = sessionData(original);
+    document.body.inert = true;
+    post("finish", { position, preferences: preferenceState(), session });
   } catch (e) {
-    if (closing) post("restore", prefs);
+    document.body.inert = false;
     closing = false;
     toast("保存阅读状态失败，" + e.message);
   } finally {
@@ -390,6 +404,7 @@ function tabMenu(e, tab) {
     ["arrow-left", "向左移动", index === 0, () => moveTab(tab, index - 1)],
     ["arrow-right", "向右移动", index === tabs.length - 1, () => moveTab(tab, index + 1)],
     ["external-link", "移至新窗口", false, () => detachTab(tab)],
+    ["folder-open", "在资源管理器中显示", false, () => ask("revealFile", { path: tab.path })],
     ["x", "关闭标签", false, () => closeTab(tab)],
   ]) {
     const b = node("", menu, "button");

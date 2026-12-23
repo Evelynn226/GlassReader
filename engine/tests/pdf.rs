@@ -21,6 +21,14 @@ fn pdf_and_cover() -> anyhow::Result<()> {
     // Windows applies the current display scale to the requested dimensions.
     assert!((2 * dims(&a)).abs_diff(dims(&pdf.png(0, 2048)?)) <= 3);
     assert!(pdf.tile(0, 2048, [2, 2, 0]).is_err());
+    assert!(pdf.detail(0, 16384, 8192, [16, 16, 0]).is_err());
+    assert!(pdf.detail(0, 16385, 8192, [16, 0, 0]).is_err());
+    assert!(pdf.detail(0, 1024, 0, [4, 0, 0]).is_err());
+    assert!(pdf.detail(4, 2048, 2048, [2, 0, 0]).is_err());
+    assert!(
+        pdf.detail(0, 4096, 2048, [4, 0, 0])?
+            .starts_with(b"\x89PNG")
+    );
     Ok(())
 }
 #[test]

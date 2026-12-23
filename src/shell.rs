@@ -133,3 +133,37 @@ pub(crate) fn notify() {
         )
     }
 }
+
+// Pass the full file PIDL, so Explorer selects the file even when its name
+// contains commas or spaces. Never pass user-controlled paths to a shell parser.
+pub fn reveal_file(path: &std::path::Path) -> Result<()> {
+    use anyhow::{Context, ensure};
+    use windows::{
+        Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems},
+        core::HSTRING,
+    };
+    ensure!(
+        path.is_absolute() && path.is_file(),
+        "找不到文件，请检查文件是否已移动或删除"
+    );
+    let _apt = paper::Apartment::enter()?;
+    let name = HSTRING::from(path.as_os_str());
+    unsafe {
+        let id = ILCreateFromPathW(&name);
+        ensure!(!id.is_null(), "无法定位文件");
+        let result = SHOpenFolderAndSelectItems(id, None, 0);
+        ILFree(Some(id));
+        result.context("无法在资源管理器中显示该文件")?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    #[test]
+    fn reject_missing_and_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(super::reveal_file(dir.path()).is_err());
+        assert!(super::reveal_file(&dir.path().join("missing, 文档.pdf")).is_err());
+    }
+}

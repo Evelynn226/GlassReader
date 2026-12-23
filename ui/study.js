@@ -17,6 +17,7 @@ function node(cls, parent, tag = "div") {
 }
 function clearStudy() {
   cancelAnimationFrame(layerFrame);
+  layerFrame = null;
   clearFocus();
   wanted.clear();
   wordsCache.clear();
@@ -59,10 +60,10 @@ function sheet(img, i) {
   return el;
 }
 function scheduleLayers() {
-  cancelAnimationFrame(layerFrame);
-  layerFrame = requestAnimationFrame(updateLayers);
+  if (layerFrame == null) layerFrame = requestAnimationFrame(updateLayers);
 }
 function updateLayers() {
+  layerFrame = null;
   if (!is("pdf")) return;
   placeBar();
   wanted.clear();
@@ -77,8 +78,11 @@ function updateLayers() {
     // Windows applies additional scaling on some displays. Measure it per page.
     const natural = Math.max(base.naturalWidth, base.naturalHeight);
     const outputScale = natural / Number(base.dataset.edge);
-    const edge = clamp(Math.ceil(detail / outputScale / 256) * 256, 1024, 8192);
-    const grid = edge <= 2048 ? 2 : edge <= 4096 ? 4 : 8;
+    // Match the physical screen rather than stretching a low-resolution scan.
+    const edge = clamp(Math.ceil(detail / 16) * 16, 512, 16384);
+    const windowsEdge = clamp(Math.ceil(edge / outputScale), 32, 16384);
+    const largest = Math.max(edge, windowsEdge);
+    const grid = largest <= 2048 ? 2 : largest <= 4096 ? 4 : largest <= 8192 ? 8 : 16;
     const layer = el.querySelector(".tiles");
     if (visible && doc.ocr) loadWords(el);
     if (visible && !doc.reflow && detail > natural * 1.04) {
@@ -94,7 +98,7 @@ function updateLayers() {
             top + r.height / grid < view.top
           )
             continue;
-          const key = [edge, grid, x, y].join("/");
+          const key = [edge, windowsEdge, grid, x, y].join("/");
           const url = asset(doc, "tile", i + "/" + key);
           wanted.add(url);
           if ([...layer.children].some((t) => t.dataset.url === url)) continue;
