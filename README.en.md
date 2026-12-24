@@ -75,14 +75,10 @@ Enable **Split View Editing** to scroll the Markdown source and preview in sync.
 
 ## Why I Build These Apps
 
-Take image viewers, for example. I still haven't found one I'm completely happy with.
-
+> Take image viewers, for example. I still haven't found one I'm completely happy with.
 Open-source viewers often have incomplete support for newer image formats such as AVIF and JPEG XL, especially when it comes to HDR display. Some also fall short in interface design, interaction details, or animation smoothness, while packing in features I rarely need.
-
 Some proprietary apps handle HDR well, but their closed ecosystems and pricing models don't work for me.
-
 So I decided to rebuild a series of apps I use regularly from scratch in Rust. My approach is simple: keep the features that matter in everyday use, and spend more time on performance, interactions, visual design, and the small details.
-
 I want these apps to be simple, smooth, and beautiful. Fewer unnecessary features, more attention to how the apps feel to use.
 
 ## 🎉 More Lightweight Apps Rebuilt in Rust
