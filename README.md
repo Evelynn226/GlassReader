@@ -10,6 +10,7 @@
   一个软件，三种体验。简洁、高效、轻盈<br>
 </p>
 <p align="center">
+  <a href="./README.en.md">English</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#调出封面里的玻璃效果">玻璃设置</a> ·
   <a href="#阅读与编辑">界面预览</a> ·
