@@ -83,11 +83,13 @@
 少一些不必要的功能，多一些恰到好处的体验。
 
 ## 🎉同类轻量级Rust重写软件（完善中）
+- 🌟 [GlassImage](https://github.com/Evelynn226/GlassImage) 全能图片查看器
+- 🌟 [GlassReader](https://github.com/Evelynn226/GlassReader) PDF、MD、EPUB三合一阅读器
+- 🌟 [GlassPlayer](https://github.com/Evelynn226/GlassPlayer) 现代视频播放器
 - [GlassClip](https://github.com/Evelynn226/GlassClip) 剪贴板 
 - [GlassZip](https://github.com/Evelynn226/GlassZip) 解压缩软件 
 - [GlassPulse](https://github.com/Evelynn226/GlassPulse) 性能监控浮窗
 - [GlassNote](https://github.com/Evelynn226/GlassNote) 文本代码编辑器
-- 🌟 [GlassImage](https://github.com/Evelynn226/GlassImage) 全能图片查看器
   
 ## 从源码构建
 
