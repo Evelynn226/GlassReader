@@ -1,4 +1,4 @@
-//! Explicit, user-initiated checks only. Only open fixed HTTPS destinations.
+//! Check GitHub releases and open validated web destinations in the default browser.
 use anyhow::{Context, Result, ensure};
 use semver::Version;
 use serde_json::{Value, json};
@@ -13,7 +13,11 @@ pub fn browse(releases: bool) -> Result<()> {
     } else {
         HOME.into()
     };
-    let url: Vec<_> = url.encode_utf16().chain([0]).collect();
+    open_web(&url)
+}
+pub fn open_web(raw: &str) -> Result<()> {
+    let web = crate::links::web_url(raw)?;
+    let url: Vec<_> = web.as_str().encode_utf16().chain([0]).collect();
     let code = unsafe {
         use std::ptr::null_mut;
         windows_sys::Win32::UI::Shell::ShellExecuteW(

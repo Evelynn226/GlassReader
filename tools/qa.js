@@ -62,6 +62,28 @@
     await shot("about");
     $("closeAbout").click();
     await openDoc(samples[0]);
+    results.epubDefaults = [prefs.size, prefs.cols, prefs.lh, prefs.ls, doc.zoom];
+    if (results.epubDefaults.join() !== "16,3,1.5,0,100") throw Error("EPUB defaults");
+    for (const cols of [1, 2, 3]) {
+      $("dual").click();
+      if (prefs.cols !== cols || +getComputedStyle(epub).columnCount !== cols)
+        throw Error("切换栏数失败");
+    }
+    await drawer();
+    const option = (key, value) => {
+      const el = document.querySelector('[data-opt="' + key + '"]');
+      if (typeof value === "boolean") el.checked = value;
+      else el.value = value;
+      el.dispatchEvent(new Event("input"));
+    };
+    option("align", "justify");
+    option("indent", true);
+    const para = epub.querySelector("p:not(blockquote p,li p, :has(img))");
+    const styleP = getComputedStyle(para);
+    results.para = [styleP.textAlign, styleP.textIndent];
+    if (styleP.textAlign !== "justify" || parseFloat(styleP.textIndent) !== 32)
+      throw Error("EPUB alignment");
+    await drawer();
     await shot("book");
     results.chapter = epub.innerText.slice(0, 60);
     prefs.cols = 3;
@@ -74,6 +96,17 @@
     await drawer();
     results.spreads = [];
     epub.innerHTML = epub.innerHTML.repeat(15) + '<p id="lastLine">结尾</p>';
+    layoutText();
+    results.effects = [];
+    for (const effect of ["slide", "fade", "page", "lift", "none"]) {
+      prefs.turnEffect = effect;
+      showSpread(1, true);
+      results.effects.push([effect, doc.spread, !!turnAnimation]);
+      if (doc.spread !== 1 || !!turnAnimation !== (motion() && effect !== "none"))
+        throw Error("turn " + effect);
+      showSpread(0, false);
+    }
+    prefs.turnEffect = "page";
     for (let cols of [1, 2, 3]) {
       prefs.cols = cols;
       doc.ratio = 0;
@@ -250,6 +283,33 @@
     await $("saveNote").onclick();
     if (doc.marks.length !== 3 || doc.marks[2].type !== "memo") throw Error("本页笔记保存失败");
     zoom(240);
+    const panSample = () => {
+      const page = pdf.querySelector(".sheet");
+      const args = {
+        button: 0,
+        pointerType: "mouse",
+        pointerId: 17,
+        isPrimary: true,
+        buttons: 1,
+        clientX: 300,
+        clientY: 370,
+        target: page,
+        preventDefault() {},
+      };
+      pdf.setPointerCapture = () => {};
+      try {
+        pdf.onpointerdown(args);
+        pdf.onpointermove({ ...args, clientY: 261 });
+        pdf.onpointerup({ ...args, clientY: 261 });
+      } finally {
+        delete pdf.setPointerCapture;
+      }
+    };
+    pdf.scrollTop = 0;
+    panSample();
+    results.pan = pdf.scrollTop;
+    if (Math.abs(results.pan - 109) > 1 || pan) throw Error("PDF drag");
+    pdf.scrollTop = 0;
     await until(() => all(".cell img").length > 0, "tiles");
     await wait(650);
     results.tiles = all(".cell img").map((i) => [i.naturalWidth, i.naturalHeight]);
@@ -292,6 +352,8 @@
       throw Error("PDF page layout");
     $("ocr").click();
     $("language").value = "en";
+    panSample();
+    if (pan) throw Error("OCR and pan conflict");
     $("language").dispatchEvent(new Event("change"));
     await until(() => all('.sheet[data-page="2"] .word').length > 6, "English OCR");
     results.english = all('.sheet[data-page="2"] .word')
@@ -314,8 +376,33 @@
     results.singleBack = all("#spread .base").map((i) => i.naturalWidth);
     saveReport();
     await openDoc(samples[3]);
+    $("edit").click();
+    await shot("reading");
+    $("edit").click();
     await shot("editor");
     const oldMd = editor.value;
+    if (doc.zoom !== 80) throw Error("Markdown default zoom");
+    $("mdGlass").click();
+    if (!previewBox.classList.contains("opaque") || !prefs.glass) throw Error("preview glass");
+    editor.value =
+      "# 阅读与摘录\n\n[示例页面](https://example.com/) · [本文章节](#排版) [过滤](file:///c:/)\n\n## 排版\n\n> 测试引用与段落间距\n\n- [x] 已读\n- [ ] 整理\n\n|语言|说明|\n|---|---|\n|Rust|示例|\n|JS|网页|\n\n~~~js\nconst x = 3;\n~~~";
+    preview();
+    const links = all("#preview a[href]");
+    if (links.length !== 2 || !sectionFor(links[1])) throw Error("link filtering or fragment");
+    links[0].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await until(() => !linkCard.hidden, "preview card");
+    await wait(1300);
+    results.link = linkCard.innerText;
+    await shot("link");
+    links[0].dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+    if (!linkCard.hidden) throw Error("stale card");
+    prefs.linkPreview = false;
+    queueCard(links[1]);
+    await until(() => !linkCard.hidden, "anchor card");
+    if ($("linkTitle").textContent !== "排版") throw Error("local card");
+    hideLinkCard();
+    prefs.linkPreview = true;
+    zoom(10);
     let dir = doc.path.slice(0, doc.path.lastIndexOf("\\") + 1);
     const path = dir + "测试 图.png";
     editor.value = [

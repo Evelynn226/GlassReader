@@ -6,6 +6,7 @@ mod glass;
 #[cfg(not(feature = "qa"))]
 mod instance;
 mod library;
+mod links;
 mod resources;
 mod shell;
 mod update;
@@ -453,6 +454,8 @@ impl Runtime {
                     include_str!("../ui/tabs.js"),
                     "\n",
                     include_str!("../ui/marks.js"),
+                    "\n",
+                    include_str!("../ui/reading.js"),
                     "\ninit();"
                 ),
             );
@@ -621,6 +624,20 @@ impl Runtime {
                     _ => return,
                 };
                 let data = match s(&v, "op") {
+                    "previewLink" | "openLink" => {
+                        let proxy = background.clone();
+                        thread::spawn(move || {
+                            let url = s(&v, "url");
+                            let result = if v["op"] == "openLink" {
+                                let _apt = paper::Apartment::enter();
+                                update::open_web(url).map(|_| Value::Null)
+                            } else {
+                                links::preview(url)
+                            };
+                            let _ = proxy.send_event(Msg::Send(reply(&v, result)));
+                        });
+                        return;
+                    }
                     "browse" => {
                         send(reply(
                             &v,

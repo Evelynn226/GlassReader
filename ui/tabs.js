@@ -64,7 +64,8 @@ function stateOfDoc() {
   const state = { index, ratio, zoom, progress };
   if (is("pdf"))
     Object.assign(state, { continuous: prefs.continuous, dual: prefs.dual, pan: doc.pan ?? 0.5 });
-  if (is("md")) Object.assign(state, { caret: editor.selectionStart, end: editor.selectionEnd });
+  if (is("md"))
+    Object.assign(state, { mdStyle: true, caret: editor.selectionStart, end: editor.selectionEnd });
   return state;
 }
 function stash() {
@@ -117,7 +118,10 @@ async function openDoc(path, internal = false) {
       path,
       title: meta.title || stem(path),
       index: clamp(old.index || 0, 0, (meta.count || 1) - 1),
-      zoom: old.zoom || 100,
+      zoom:
+        meta.type === "md" && !old.mdStyle && old.zoom === 100
+          ? prefs.mdZoom
+          : old.zoom || prefs[meta.type + "Zoom"] || 100,
       ratio: old.ratio || 0,
       progress: old.progress || 0,
       pan: old.pan ?? 0.5,

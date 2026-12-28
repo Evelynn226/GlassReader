@@ -756,13 +756,6 @@ textarea {
   tab-size: 4;
   color: var(--text);
 }
-#preview {
-  background: rgb(var(--sheet) / 0.5);
-  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  font-size: var(--mdsize);
-  letter-spacing: 0;
-  line-height: 1.78;
-}
 #drawer,
 dialog {
   background: var(--solid);
@@ -1702,4 +1695,224 @@ h3,
 }
 #strokeLabel {
   margin-right: 4px;
+}
+
+/* Markdown uses its own GFM type scale and spacing, independent of EPUB. */
+#md > #preview {
+  --md-link: #79baff;
+  --md-rule: #858e9b50;
+  --md-inset: #8e9eb21a;
+  --md-block: #12161ccc;
+  padding: 28px max(26px, calc((100% - 66em) / 2));
+  font:
+    var(--mdsize)/1.5 var(--ui, "Segoe UI"),
+    "Microsoft YaHei UI",
+    sans-serif;
+  letter-spacing: normal;
+  color: var(--fg);
+  background: rgb(var(--sheet) / 0.5);
+  scroll-padding: 24px;
+}
+.light #md > #preview {
+  --md-link: #0969da;
+  --md-inset: #818b981c;
+  --md-block: #f6f8fa;
+}
+#md:has(#editor:not([hidden])) > #preview {
+  padding-inline: clamp(18px, 2.3vw, 42px);
+}
+#md > #preview.opaque {
+  background: var(--paper);
+}
+#md > #editor {
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+#preview :is(h1, h2, h3, h4, h5, h6) {
+  font-family: inherit;
+  font-weight: 600;
+  margin: calc(1.5 * var(--mdsize)) 0 var(--mdsize);
+  line-height: 1.25;
+}
+#preview :is(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--md-rule);
+}
+#preview h1 {
+  font-size: 2em;
+}
+#preview h2 {
+  font-size: 1.5em;
+}
+#preview h3 {
+  font-size: 1.25em;
+}
+#preview h4 {
+  font-size: 1em;
+}
+#preview h5 {
+  font-size: 0.875em;
+}
+#preview h6 {
+  font-size: 0.85em;
+  color: var(--soft);
+}
+#preview :is(p, ol, ul, pre, blockquote, table, details) {
+  margin: 0 0 var(--mdsize);
+}
+#preview > :first-child {
+  margin-top: 0;
+}
+#preview > :last-child,
+#preview blockquote > :last-child {
+  margin-bottom: 0;
+}
+#preview :is(ul, ol) {
+  padding-left: 2em;
+}
+#preview li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+#preview li + li {
+  margin-top: 0.25em;
+}
+#preview li:has(> input[type="checkbox"]:first-child) {
+  list-style: none;
+}
+#preview input[type="checkbox"] {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin: 0 0.4em 0 -1.45em;
+  cursor: default;
+}
+#preview a[href] {
+  color: var(--md-link);
+  text-decoration: none;
+  cursor: pointer;
+  text-underline-offset: 0.16em;
+}
+#preview a[href]:hover {
+  text-decoration: underline;
+}
+#preview a:not([href]) {
+  color: inherit;
+}
+#preview blockquote {
+  border-left: 0.25em solid var(--md-rule);
+  background: none;
+  padding: 0 1em;
+}
+#preview hr {
+  border: 0;
+  height: 0.25em;
+  background: var(--md-rule);
+  margin: 1.5em 0;
+}
+#preview :is(pre, code, kbd) {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 85%;
+}
+#preview code {
+  background: var(--md-inset);
+  padding: 0.2em 0.4em;
+  border-radius: 5px;
+}
+#preview pre {
+  overflow: auto;
+  white-space: pre;
+  line-height: 1.45;
+  padding: 16px;
+  border-radius: 7px;
+  background: var(--md-block);
+}
+#preview pre code {
+  padding: 0;
+  background: none;
+  font-size: 100%;
+  white-space: inherit;
+}
+#preview kbd {
+  border: 1px solid var(--md-rule);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0.12em 0.4em;
+}
+#preview table {
+  display: block;
+  max-width: 100%;
+  width: max-content;
+  overflow: auto;
+}
+#preview :is(td, th) {
+  border-color: var(--md-rule);
+  padding: 6px 13px;
+}
+#preview th {
+  font-weight: 600;
+}
+#preview tbody tr:nth-child(2n) {
+  background: var(--md-inset);
+}
+#preview summary {
+  cursor: pointer;
+}
+#linkCard {
+  position: fixed;
+  z-index: 7;
+  width: min(344px, calc(100vw - 20px));
+  padding: 14px 16px;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--solid);
+  box-shadow: 0 10px 32px #0004;
+  overflow-wrap: anywhere;
+}
+#linkCard .row {
+  font-size: 12px;
+  color: var(--accent);
+  gap: 7px;
+}
+#linkCard svg {
+  width: 14px;
+  height: 14px;
+}
+#linkCard strong,
+#linkCard p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
+#linkCard p {
+  font-size: 13px;
+  color: var(--soft);
+  -webkit-line-clamp: 3;
+}
+#linkHost,
+#linkAddress {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#linkAddress {
+  margin-top: 9px;
+  color: var(--mute);
+  font-size: 12px;
+}
+#chapter.indent p:not(.indented, li p, blockquote p, td p, th p, figure p, :has(> img:only-child)) {
+  text-indent: 2em;
+}
+#drawer label > select {
+  flex: 1;
+}
+#pdf:not(.drawing, .selecting) .sheet {
+  cursor: grab;
+}
+#pdf.panning,
+#pdf.panning * {
+  cursor: grabbing !important;
 }

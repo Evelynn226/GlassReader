@@ -78,6 +78,7 @@ function queueDrop(paths) {
     const pictures = batch.filter(
       (p) => /^[a-z]:[\\/]/i.test(p) && /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(p),
     );
+    hideLinkCard();
     if (!$("drawer").hidden) drawer();
     if (files.length) await openFiles(files);
     if (is("md") && pictures.length) await insertPictures(pictures);
@@ -97,10 +98,17 @@ const defaults = {
   refraction: 52,
   wash: 82,
   font: "Microsoft YaHei UI",
-  size: 19,
-  lh: 1.85,
-  ls: 0.5,
-  cols: 2,
+  size: 16,
+  lh: 1.5,
+  ls: 0,
+  cols: 3,
+  align: "left",
+  indent: false,
+  turnEffect: "slide",
+  mdZoom: 80,
+  epubZoom: 100,
+  mdGlass: true,
+  linkPreview: true,
   dual: false,
   continuous: false,
   anim: true,
@@ -153,7 +161,13 @@ function interfaceFont() {
   if (prefs.uiFont) root.style.setProperty("--ui", JSON.stringify(prefs.uiFont));
   else root.style.removeProperty("--ui");
 }
+function resetZoom() {
+  return is("md") ? defaults.mdZoom : 100;
+}
 function typography() {
+  previewBox.classList.toggle("opaque", !prefs.mdGlass);
+  epub.style.textAlign = prefs.align;
+  epub.classList.toggle("indent", prefs.indent);
   const zoom = (doc?.zoom || 100) / 100;
   for (let [k, v] of Object.entries({
     size: prefs.size * zoom + "px",
@@ -176,13 +190,24 @@ async function drawer() {
     `<label><span>${name}</span><input data-opt="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${prefs[k]}"><output>${prefs[k]}</output></label>`;
   const flag = (k, name) =>
     `<label><input type="checkbox" data-opt="${k}" ${prefs[k] ? "checked" : ""}>${name}</label>`;
+  const choice = (key, label, options) =>
+    `<label><span>${label}</span><select data-opt="${key}">${Object.entries(options)
+      .map(
+        ([id, text]) =>
+          `<option value="${id}" ${prefs[key] === id ? "selected" : ""}>${text}</option>`,
+      )
+      .join("")}</select></label>`;
   const appearance = `<h4>全局界面字体</h4><select data-opt="uiFont" id="uiFont" aria-label="全局界面字体" style="width:100%"></select><h4>外观与玻璃</h4><div class="row">${flag("dark", "深色模式")}${flag("glass", "rf-glass")}</div>
     ${range("frost", "磨砂") + range("tint", "染色") + range("saturation", "饱和度") + range("refraction", "折射") + range("wash", "底色浓度", 0, 100)}
     <p>降低底色浓度可看清玻璃效果。部分系统开启玻璃后，截图会隐藏窗口。</p>`;
   const type = `<h4>EPUB 排版</h4><select data-opt="font" id="font" style="width:100%"></select>
-    ${range("size", "字号", 13, 38) + range("lh", "行高", 1.1, 2.6, 0.05) + range("ls", "字间距", 0, 5, 0.1) + range("cols", "每屏栏数", 1, 3)}`;
+    ${range("size", "字号", 13, 38) + range("lh", "行高", 1.1, 2.6, 0.05) + range("ls", "字间距", 0, 5, 0.1) + range("cols", "每屏栏数", 1, 3)}
+    ${choice("align", "正文对齐", { left: "左对齐", justify: "两端对齐", center: "居中", right: "右对齐" })}
+    ${flag("indent", "段落首行缩进 2 字符")}
+    ${choice("turnEffect", "翻页动效", { slide: "水平滑动", fade: "淡入淡出", lift: "纵向浮入", page: "书页翻转", none: "无动效" })}`;
   pane.innerHTML = `<div class="row"><h3>阅读设置</h3>${gap}${button("reset", "rotate-ccw", "恢复默认偏好")}${button("dismiss", "x", "关闭设置")}</div>
     ${is("epub") ? type + appearance : appearance + type}
+    <h4>Markdown</h4>${flag("linkPreview", "悬停时联网获取网页摘要")}<p>仅在悬停时向目标网站请求标题和摘要。关闭后仍可查看链接地址。</p>
     <h4>启动</h4>${flag("restoreTabs", "恢复标签页和阅读位置")}${flag("rememberWindow", "记住窗口大小和最大化状态")}${flag("autoUpdate", "自动检查更新")}
     <h4>交互与系统</h4>${flag("anim", "翻页与缩放动画")}${flag("invert", "PDF 深色纸张")}
     <label><input id="system" type="checkbox" ${installed ? "checked" : ""}>右键菜单与文件缩略图</label>
@@ -200,6 +225,7 @@ async function drawer() {
   };
   $("reset").onclick = async () => {
     prefs = { ...defaults };
+    if (is("md") || is("epub")) doc.zoom = resetZoom();
     interfaceFont();
     saveSession();
     persist();
@@ -229,12 +255,16 @@ async function drawer() {
       persist();
       if (["glass", "dark", "wash", "tint", "frost", "refraction", "saturation"].includes(k))
         look();
-      if (["font", "size", "lh", "ls", "cols"].includes(k)) {
+      if (["font", "size", "lh", "ls", "cols", "indent", "align"].includes(k)) {
         typography();
         if (is("epub")) {
           toolbar();
           layoutText();
         }
+      }
+      if (k === "anim" || k === "turnEffect") {
+        stopTurn();
+        if (is("epub")) animateTurn(1);
       }
       if (k === "uiFont") interfaceFont();
       if (k === "restoreTabs") saveSession();
@@ -460,15 +490,18 @@ function toolbar() {
     button("zoom", "", "恢复默认缩放", doc.zoom + "%") +
     button("more", "plus", "放大") +
     split;
-  if (is("md")) html += button("edit", "columns-2", "切换编辑与阅读", "双栏编辑", prefs.edit);
-  else
+  if (is("md"))
+    html +=
+      button("edit", "columns-2", "切换编辑与阅读", "双栏编辑", prefs.edit) +
+      button("mdGlass", "layers", "切换 Markdown 预览区玻璃效果", "预览玻璃", prefs.mdGlass);
+  else if (is("epub"))
     html += button(
       "dual",
-      "book-open",
-      "单页 / 双页",
-      "双页",
-      is("pdf") ? prefs.dual : prefs.cols === 2,
+      prefs.cols === 3 ? "columns-3" : prefs.cols === 2 ? "columns-2" : "file-text",
+      "切换单栏、双栏或三栏，窄窗口自动减少栏数",
+      ["", "单栏", "双栏", "三栏"][prefs.cols],
     );
+  else html += button("dual", "book-open", "单页 / 双页", "双页", prefs.dual);
   if (is("epub")) html += button("type", "type", "排版设置", "排版");
   if (is("pdf"))
     html +=
@@ -479,8 +512,17 @@ function toolbar() {
   $("toolbar").innerHTML = html;
   $("less").onclick = () => zoom(-10);
   $("more").onclick = () => zoom(10);
-  $("zoom").onclick = () => zoom(100 - doc.zoom);
+  $("zoom").onclick = () => zoom(resetZoom() - doc.zoom);
   if (is("md")) {
+    const glass = $("mdGlass");
+    glass.setAttribute("aria-pressed", String(prefs.mdGlass));
+    glass.onclick = () => {
+      prefs.mdGlass = !prefs.mdGlass;
+      glass.setAttribute("aria-pressed", String(prefs.mdGlass));
+      glass.classList.toggle("active", prefs.mdGlass);
+      previewBox.classList.toggle("opaque", !prefs.mdGlass);
+      persist();
+    };
     $("edit").onclick = () => {
       prefs.edit = !prefs.edit;
       persist();
@@ -510,7 +552,10 @@ function toolbar() {
       prefs.dual = !prefs.dual;
       doc.index -= prefs.dual ? doc.index % 2 : 0;
       doc.ratio = 0;
-    } else prefs.cols = prefs.cols === 2 ? 1 : 2;
+    } else {
+      const available = clamp(Math.floor($("epub").clientWidth / 310), 1, 3);
+      prefs.cols = prefs.cols >= available ? 1 : prefs.cols + 1;
+    }
     persist();
     toolbar();
     if (is("pdf")) pdfPages();
@@ -607,7 +652,7 @@ function turn(d) {
   }
 }
 function bounce(d) {
-  if (!motion()) return;
+  if (!motion() || (is("epub") && prefs.turnEffect === "none")) return;
   let el = is("epub") ? epub : $("spread");
   el?.animate([{ translate: "0 0" }, { translate: "0 " + -d * 7 + "px" }, { translate: "0 0" }], {
     duration: 220,
@@ -623,6 +668,10 @@ async function chapter(index, ratio = 0, fragment = null) {
   // Decode before replacing the live chapter and its scroll position.
   const staging = document.createElement("div");
   staging.innerHTML = html;
+  // Books sometimes encode the first-line indent as literal full-width spaces.
+  for (const p of staging.querySelectorAll("p")) {
+    if (/^[\t\r\n ]*(?:\u3000{2}|\u00a0{4})/.test(p.textContent)) p.classList.add("indented");
+  }
   const images = [...staging.querySelectorAll("img")];
   // Lazy images outside the visible spread would never resolve decode().
   const decoded = Promise.allSettled(
@@ -637,24 +686,20 @@ async function chapter(index, ratio = 0, fragment = null) {
       if (book === doc && epub.contains(images[0])) layoutText();
     });
   if (request !== chapterSeq || book !== doc) return;
+  const direction = Math.sign(index - doc.index);
+  stopTurn();
   doc.index = index;
   doc.ratio = ratio;
   epub.replaceChildren(...staging.childNodes);
   epub.scrollTo({ left: 0, top: 0, behavior: "instant" });
-  if (motion())
-    epub.animate(
-      [
-        { opacity: 0.4, translate: "10px" },
-        { opacity: 1, translate: "0" },
-      ],
-      { duration: 200, easing: "ease-out" },
-    );
   layoutText(fragment);
+  if (direction) animateTurn(direction);
   outline();
 }
 function layoutText(fragment) {
   if (!is("epub") || !epub.clientWidth) return;
   const cols = clamp(prefs.cols, 1, Math.max(1, Math.floor($("epub").clientWidth / 310)));
+  if ($("dual")) $("dual").lastChild.textContent = ["", "单栏", "双栏", "三栏"][cols];
   $("epub").classList.toggle("double", cols === 2);
   epub.classList.toggle("single", cols === 1);
   epub.style.columnCount = cols;
@@ -692,17 +737,8 @@ function showSpread(pos, animate) {
   epub.scrollTo({ left: pos * step, top: 0, behavior: "instant" });
   doc.spread = clamp(Math.round(epub.scrollLeft / step), 0, doc.last);
   doc.ratio = doc.spread / Math.max(1, doc.last);
-  if (animate && motion()) {
-    epub.getAnimations().forEach((a) => a.cancel());
-    const x = Math.sign(epub.scrollLeft - previous) * 16;
-    epub.animate(
-      [
-        { translate: x + "px", opacity: 0.74 },
-        { translate: "0px", opacity: 1 },
-      ],
-      { duration: 145, easing: "ease-out" },
-    );
-  }
+  stopTurn();
+  if (animate) animateTurn(Math.sign(epub.scrollLeft - previous));
   status();
 }
 epub.onclick = (e) => {
@@ -723,6 +759,9 @@ function asset(book, kind, arg) {
   return "http://grasset.localhost/" + book.token + "/" + kind + "/" + arg;
 }
 function resetPages() {
+  hideLinkCard();
+  stopTurn();
+  stopPan();
   pdfSeq++;
   clearTimeout(renderTimer);
   cancelAnimationFrame(rollFrame);
@@ -973,6 +1012,10 @@ function zoom(delta) {
   if (!doc) return;
   const before = doc.zoom;
   doc.zoom = clamp(doc.zoom + delta, is("pdf") ? 40 : 60, is("pdf") ? 400 : 220);
+  if (is("md") || is("epub")) {
+    prefs[doc.type + "Zoom"] = doc.zoom;
+    persist();
+  }
   $("zoom").textContent = doc.zoom + "%";
   typography();
   if (is("epub")) layoutText();
@@ -1091,6 +1134,7 @@ let previewTimer;
 function preview() {
   clearTimeout(previewTimer);
   if (!is("md")) return;
+  hideLinkCard();
   const html = marked.parse(editor.value, { gfm: true });
   // Keep original paths as inert data, never as browser-addressable URLs.
   const local = new Map();
@@ -1121,7 +1165,17 @@ function preview() {
         "p h1 h2 h3 h4 h5 h6 hr em strong del sub sup br pre code kbd blockquote a img ul ol li table thead tbody tr td th input details summary".split(
           " ",
         ),
-      ALLOWED_ATTR: ["src", "alt", "title", "type", "disabled", "checked", "start", "align"],
+      ALLOWED_ATTR: [
+        "href",
+        "src",
+        "alt",
+        "title",
+        "type",
+        "disabled",
+        "checked",
+        "start",
+        "align",
+      ],
       ALLOW_DATA_ATTR: false,
     });
   } finally {
@@ -1144,6 +1198,7 @@ function preview() {
     };
     img.src = asset(doc, "image", encodeURIComponent(src));
   }
+  prepareMarkdown(safe);
   previewBox.replaceChildren(safe);
   for (const input of previewBox.querySelectorAll("input")) {
     input.type = "checkbox";
@@ -1242,7 +1297,8 @@ function shortcuts(e) {
     if (tab !== activeTab) openDoc(tab.path);
   } else if (ctrl && key === "t") pick();
   else if (key === "escape") {
-    if (!$("drawer").hidden) drawer();
+    if (!$("linkCard").hidden) hideLinkCard();
+    else if (!$("drawer").hidden) drawer();
     else if (!$("study").hidden) toggleStudy();
     else if (doc?.ocr) toggleOcr();
     else if (doc) leave(false);
@@ -1252,7 +1308,7 @@ function shortcuts(e) {
     }
   } else if (!doc) return;
   else if (ctrl && ["=", "+", "-", "0"].includes(key))
-    zoom(key === "0" ? 100 - doc.zoom : key === "-" ? -10 : 10);
+    zoom(key === "0" ? resetZoom() - doc.zoom : key === "-" ? -10 : 10);
   else if (e.target.closest("input,select,textarea") || is("md") || !$("drawer").hidden) return;
   else if (["arrowleft", "pageup"].includes(key)) turn(-1);
   else if (["arrowright", "pagedown", " "].includes(key)) turn(1);
@@ -1347,7 +1403,17 @@ async function init() {
   samples = r.samples;
   installed = r.shell;
   Object.assign(prefs, r.prefs);
-  persisted = { ...prefs };
+  // Migrate only the complete, unmodified 0.3.x typography preset.
+  if (
+    prefs.size === 19 &&
+    prefs.lh === 1.85 &&
+    prefs.ls === 0.5 &&
+    prefs.cols === 2 &&
+    r.prefs?.readingVersion == null
+  )
+    for (const k of ["size", "lh", "ls", "cols"]) prefs[k] = defaults[k];
+  prefs.readingVersion = 4;
+  persisted = { ...defaults, ...r.prefs };
   interfaceFont();
   for (const path of samples) shelf[path] = {};
   Object.assign(shelf, r.shelf);

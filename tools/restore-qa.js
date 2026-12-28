@@ -16,6 +16,12 @@
     )
       throw Error("重启后标签顺序或位置有误");
     await openDoc(samples[3]);
+    results.style = [doc.zoom, prefs.mdGlass, prefs.indent, prefs.align, prefs.turnEffect];
+    if (
+      results.style.join() !== "90,false,true,justify,page" ||
+      !previewBox.classList.contains("opaque")
+    )
+      throw Error("阅读偏好未恢复");
     if (!editor.value.includes("检验 Markdown")) throw Error("恢复文稿失败");
     editor.value += "test";
     editor.oninput();
