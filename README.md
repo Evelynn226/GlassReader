@@ -19,13 +19,9 @@
 </p>
 
 ![GlassReader 的深色玻璃书架，青色光线透过侧栏，四本示例文档排列在湖面插画下方](docs/images/glass.webp)
-## 快速开始
 
-1. 运行 Windows x64 安装包 `GlassReader-Setup-x64.exe`，在向导中选好盘符与安装目录。保留默认勾选的文件管理器集成即可查看封面。也可以完整解压便携包使用。若下载的是源码，请先[构建程序](#从源码构建)。
-2. 运行 `GlassReader.exe`。按 <kbd>Ctrl</kbd> + <kbd>O</kbd> 打开文件，或把文件拖进窗口。一次拖入多份文档时，第一份会直接打开，其余支持的文件会加入书架。
-3. 试读内置的《渡口与灯》，按 <kbd>Esc</kbd> 回到书架。下次打开时可以接着上次的位置读。
+### 📚 文本、代码类编辑需求的请使用这款产品！ [GlassNote](https://github.com/Evelynn226/GlassNote) 
 
-推荐 **Windows 11 x64**，需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。要使用 OCR，请在 Windows 语言选项中安装简体中文或英语（美国）的光学字符识别组件。
 > 喜欢Glass项目的朋友，恳请帮忙右上角点个Star，感谢🙏
 
 ## 调出封面里的玻璃效果
