@@ -26,7 +26,7 @@
 3. 试读内置的《渡口与灯》，按 <kbd>Esc</kbd> 回到书架。下次打开时可以接着上次的位置读。
 
 推荐 **Windows 11 x64**，需要 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。要使用 OCR，请在 Windows 语言选项中安装简体中文或英语（美国）的光学字符识别组件。
-
+> 喜欢Glass项目的朋友，恳请帮忙右上角点个Star，感谢🙏
 
 ## 调出封面里的玻璃效果
 
