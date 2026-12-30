@@ -20,7 +20,7 @@
 
 ![GlassReader 的深色玻璃书架，青色光线透过侧栏，四本示例文档排列在湖面插画下方](docs/images/glass.webp)
 
-### 📚 文本、代码类编辑需求的请使用这款产品！ [GlassNote](https://github.com/Evelynn226/GlassNote) 
+### 📚 文本、代码类编辑需求的朋友请使用这款产品！ [GlassNote](https://github.com/Evelynn226/GlassNote) 
 
 > 喜欢Glass项目的朋友，恳请帮忙右上角点个Star，感谢🙏
 
